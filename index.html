@@ -4669,9 +4669,9 @@
     }
   }
 
-  // ジングルベル・リズムモード用：軽快なピチカート／ウォーキングベース（ドライでタイト）
+  // ジングルベル・リズムモード用：軽快なピチカート／ウォーキングベース
   function schedulePizzBass(actx, startTime, noteStr, duration, velocity = 0.62) {
-    const dest = bgmState.tightBus || bgmState.warmBus;
+    const dest = bgmState.warmBus;
     if (!dest) return;
     const freq = noteToFreq(noteStr);
     const peak = 0.145 * velocity;
@@ -4708,11 +4708,11 @@
     osc2.stop(startTime + dur + 0.03);
   }
 
-  // ジングルベル・リズムモード用：歯切れのよいスタッカート・コンピング和音（リバーブ過多を防ぐタイト出力）
+  // ジングルベル・リズムモード用：歯切れのよいスタッカート・コンピング和音
   function scheduleStaccatoComp(actx, startTime, notes, duration, velocity = 0.56) {
-    const dest = bgmState.tightBus || bgmState.warmBus;
+    const dest = bgmState.warmBus;
     if (!dest || !notes || !notes.length) return;
-    const perNotePeak = (0.112 / Math.sqrt(notes.length)) * velocity;
+    const perNotePeak = (0.115 / Math.sqrt(notes.length)) * velocity;
     const dur = Math.max(0.12, duration);
 
     for (let i = 0; i < notes.length; i++) {
@@ -4736,7 +4736,7 @@
       tine.type = 'sine';
       tine.frequency.setValueAtTime(freq * 2, t0);
       const g2 = actx.createGain();
-      g2.gain.value = 0.30;
+      g2.gain.value = 0.32;
       tine.connect(g2);
       g2.connect(env);
       tine.start(t0);
@@ -4746,7 +4746,7 @@
 
   // ジングルベル・リズムモード用：軽快なリムクリック＋タイトブラシ（2・4拍目の跳ね感）
   function scheduleWoodRim(actx, time, velocity = 0.52) {
-    const dest = bgmState.tightBus || bgmState.warmBus;
+    const dest = bgmState.warmBus;
     if (!dest) return;
     const osc = actx.createOscillator();
     osc.type = 'triangle';
@@ -4754,8 +4754,8 @@
     osc.frequency.exponentialRampToValueAtTime(410, time + 0.028);
     const env = actx.createGain();
     env.gain.setValueAtTime(0.0001, time);
-    env.gain.linearRampToValueAtTime(0.052 * velocity, time + 0.003);
-    env.gain.exponentialRampToValueAtTime(0.0001, time + 0.040);
+    env.gain.linearRampToValueAtTime(0.055 * velocity, time + 0.003);
+    env.gain.exponentialRampToValueAtTime(0.0001, time + 0.042);
     osc.connect(env);
     connectWithPan(actx, env, dest, 0.16);
     osc.start(time);
@@ -4770,135 +4770,155 @@
       bp.Q.value = 1.6;
       const nEnv = actx.createGain();
       nEnv.gain.setValueAtTime(0.0001, time);
-      nEnv.gain.linearRampToValueAtTime(0.028 * velocity, time + 0.004);
-      nEnv.gain.exponentialRampToValueAtTime(0.0001, time + 0.068);
+      nEnv.gain.linearRampToValueAtTime(0.032 * velocity, time + 0.004);
+      nEnv.gain.exponentialRampToValueAtTime(0.0001, time + 0.075);
       src.connect(bp);
       bp.connect(nEnv);
       connectWithPan(actx, nEnv, dest, 0.18);
-      src.start(time, Math.abs(Math.sin(time * 23.1)) * 0.9, 0.085);
+      src.start(time, Math.abs(Math.sin(time * 23.1)) * 0.9, 0.09);
     }
   }
 
   // ジングルベル・リズム用 16小節データ（Key of C Major・パブリックドメイン）
-  // ※毎回鳴っていた大袈裟なリバーブ系フィル（シャンシャンアクセント）を廃止し、タイトで心地よいグルーヴに統一
+  // 元の豊かな響き・グルーヴはそのままに、4小節ごとに入っていた3連フィルを16小節末（たまに1回・控えめ）のみに整理
   const JINGLE_CHORUS_A = [
-    { notes: ['E3','G3','B3','D4'], walk: ['C2','E2','G2','A2'], mel: [[0,'E5',0.72],[1,'E5',0.72],[2,'E5',1.35]] },
-    { notes: ['E3','G3','B3','D4'], walk: ['C2','G2','E2','G2'], mel: [[0,'E5',0.72],[1,'E5',0.72],[2,'E5',1.35]] },
-    { notes: ['E3','G3','C4','E4'], walk: ['C2','E2','G2','B2'], mel: [[0,'E5',0.75],[1,'G5',0.75],[2,'C5',1.15],[3.5,'D5',0.44]] },
-    { notes: ['E3','G3','B3','D4'], walk: ['C2','G2','E2','C2'], mel: [[0,'E5',1.95]] },
-    { notes: ['F3','A3','C4','E4'], walk: ['F2','A2','C3','A2'], mel: [[0,'F5',0.72],[1,'F5',0.72],[2,'F5',1.15],[3.5,'F5',0.44]] },
-    { notes: ['E3','G3','C4','E4'], walk: ['E2','G2','C3','G2'], mel: [[0,'F5',0.72],[1,'E5',0.72],[2,'E5',0.72],[3,'E5',0.42],[3.5,'E5',0.42]] },
-    { notes: ['D3','F#3','A3','C4'],walk: ['D2','F#2','A2','C3'],mel: [[0,'E5',0.75],[1,'D5',0.75],[2,'D5',0.75],[3,'E5',0.75]] },
-    { notes: ['G3','B3','D4','F4'], walk: ['G2','B2','D3','G2'], mel: [[0,'D5',1.35],[2,'G5',1.35]] },
+    { notes: ['E3','G3','B3','D4'], walk: ['C2','E2','G2','A2'], mel: [[0,'E5',0.82],[1,'E5',0.82],[2,'E5',1.65]] },
+    { notes: ['E3','G3','B3','D4'], walk: ['C2','G2','E2','G2'], mel: [[0,'E5',0.82],[1,'E5',0.82],[2,'E5',1.65]] },
+    { notes: ['E3','G3','C4','E4'], walk: ['C2','E2','G2','B2'], mel: [[0,'E5',0.85],[1,'G5',0.85],[2,'C5',1.35],[3.5,'D5',0.48]] },
+    { notes: ['E3','G3','B3','D4'], walk: ['C2','G2','E2','C2'], mel: [[0,'E5',2.6]] },
+    { notes: ['F3','A3','C4','E4'], walk: ['F2','A2','C3','A2'], mel: [[0,'F5',0.82],[1,'F5',0.82],[2,'F5',1.35],[3.5,'F5',0.48]] },
+    { notes: ['E3','G3','C4','E4'], walk: ['E2','G2','C3','G2'], mel: [[0,'F5',0.82],[1,'E5',0.82],[2,'E5',0.82],[3,'E5',0.46],[3.5,'E5',0.46]] },
+    { notes: ['D3','F#3','A3','C4'],walk: ['D2','F#2','A2','C3'],mel: [[0,'E5',0.85],[1,'D5',0.85],[2,'D5',0.85],[3,'E5',0.85]] },
+    { notes: ['G3','B3','D4','F4'], walk: ['G2','B2','D3','G2'], mel: [[0,'D5',1.65],[2,'G5',1.65]] },
   ];
 
   const JINGLE_CHORUS_B = [
-    { notes: ['E3','G3','B3','D4'], walk: ['C2','E2','G2','A2'], mel: [[0,'E5',0.72],[1,'E5',0.72],[2,'E5',1.35]] },
-    { notes: ['E3','G3','B3','D4'], walk: ['C2','G2','E2','G2'], mel: [[0,'E5',0.72],[1,'E5',0.72],[2,'E5',1.35]] },
-    { notes: ['E3','G3','A3','C4'], walk: ['C2','E2','G2','B2'], mel: [[0,'E5',0.75],[1,'G5',0.75],[2,'C5',1.15],[3.5,'D5',0.44]] },
-    { notes: ['E3','G3','B3','E4'], walk: ['C2','G2','E2','C2'], mel: [[0,'E5',1.95]] },
-    { notes: ['F3','A3','C4','E4'], walk: ['F2','A2','C3','A2'], mel: [[0,'F5',0.72],[1,'F5',0.72],[2,'F5',1.15],[3.5,'F5',0.44]] },
-    { notes: ['E3','G3','C4','E4'], walk: ['E2','G2','C3','G2'], mel: [[0,'F5',0.72],[1,'E5',0.72],[2,'E5',0.72],[3,'E5',0.42],[3.5,'E5',0.42]] },
-    { notes: ['G3','B3','D4','F4'], walk: ['G2','B2','D3','F2'], mel: [[0,'G5',0.75],[1,'G5',0.75],[2,'F5',0.75],[3,'D5',0.75]] },
-    { notes: ['E3','G3','B3','D4'], walk: ['C2','G2','E2','G2'], mel: [[0,'C5',2.05]] },
+    { notes: ['E3','G3','B3','D4'], walk: ['C2','E2','G2','A2'], mel: [[0,'E5',0.82],[1,'E5',0.82],[2,'E5',1.65]] },
+    { notes: ['E3','G3','B3','D4'], walk: ['C2','G2','E2','G2'], mel: [[0,'E5',0.82],[1,'E5',0.82],[2,'E5',1.65]] },
+    { notes: ['E3','G3','A3','C4'], walk: ['C2','E2','G2','B2'], mel: [[0,'E5',0.85],[1,'G5',0.85],[2,'C5',1.35],[3.5,'D5',0.48]] },
+    { notes: ['E3','G3','B3','E4'], walk: ['C2','G2','E2','C2'], mel: [[0,'E5',2.6]] },
+    { notes: ['F3','A3','C4','E4'], walk: ['F2','A2','C3','A2'], mel: [[0,'F5',0.82],[1,'F5',0.82],[2,'F5',1.35],[3.5,'F5',0.48]] },
+    { notes: ['E3','G3','C4','E4'], walk: ['E2','G2','C3','G2'], mel: [[0,'F5',0.82],[1,'E5',0.82],[2,'E5',0.82],[3,'E5',0.46],[3.5,'E5',0.46]] },
+    { notes: ['G3','B3','D4','F4'], walk: ['G2','B2','D3','F2'], mel: [[0,'G5',0.85],[1,'G5',0.85],[2,'F5',0.85],[3,'D5',0.85]] },
+    { notes: ['E3','G3','B3','D4'], walk: ['C2','G2','E2','G2'], mel: [[0,'C5',2.8]], fill: { n1:'G4', n2:'C5', chord3:['E5','G5'] } },
   ];
 
   const JINGLE_VERSE_A = [
-    { notes: ['E3','G3','B3','D4'], walk: ['C2','E2','G2','E2'], mel: [[0,'G4',0.75],[1,'E5',0.75],[2,'D5',0.75],[3,'C5',0.75]] },
-    { notes: ['E3','G3','B3','D4'], walk: ['C2','G2','E2','G2'], mel: [[0,'G4',2.05],[3,'G4',0.42],[3.5,'G4',0.42]] },
-    { notes: ['E3','G3','C4','E4'], walk: ['C2','E2','G2','B2'], mel: [[0,'G4',0.75],[1,'E5',0.75],[2,'D5',0.75],[3,'C5',0.75]] },
-    { notes: ['F3','A3','C4','E4'], walk: ['F2','A2','C3','A2'], mel: [[0,'A4',1.95]] },
-    { notes: ['D3','F3','A3','C4'], walk: ['D2','F2','A2','C3'], mel: [[0,'A4',0.75],[1,'F5',0.75],[2,'E5',0.75],[3,'D5',0.75]] },
-    { notes: ['G3','B3','D4','F4'], walk: ['G2','B2','D3','B2'], mel: [[0,'B4',1.95]] },
-    { notes: ['G3','B3','D4','F4'], walk: ['G2','D2','F2','B2'], mel: [[0,'G5',0.75],[1,'G5',0.75],[2,'F5',0.75],[3,'D5',0.75]] },
-    { notes: ['E3','G3','B3','D4'], walk: ['C2','E2','G2','G2'], mel: [[0,'E5',1.85]] },
+    { notes: ['E3','G3','B3','D4'], walk: ['C2','E2','G2','E2'], mel: [[0,'G4',0.85],[1,'E5',0.85],[2,'D5',0.85],[3,'C5',0.85]] },
+    { notes: ['E3','G3','B3','D4'], walk: ['C2','G2','E2','G2'], mel: [[0,'G4',2.55],[3,'G4',0.46],[3.5,'G4',0.46]] },
+    { notes: ['E3','G3','C4','E4'], walk: ['C2','E2','G2','B2'], mel: [[0,'G4',0.85],[1,'E5',0.85],[2,'D5',0.85],[3,'C5',0.85]] },
+    { notes: ['F3','A3','C4','E4'], walk: ['F2','A2','C3','A2'], mel: [[0,'A4',2.6]] },
+    { notes: ['D3','F3','A3','C4'], walk: ['D2','F2','A2','C3'], mel: [[0,'A4',0.85],[1,'F5',0.85],[2,'E5',0.85],[3,'D5',0.85]] },
+    { notes: ['G3','B3','D4','F4'], walk: ['G2','B2','D3','B2'], mel: [[0,'B4',2.6]] },
+    { notes: ['G3','B3','D4','F4'], walk: ['G2','D2','F2','B2'], mel: [[0,'G5',0.85],[1,'G5',0.85],[2,'F5',0.85],[3,'D5',0.85]] },
+    { notes: ['E3','G3','B3','D4'], walk: ['C2','E2','G2','G2'], mel: [[0,'E5',2.3]] },
   ];
 
   function scheduleJingleBellsBar(actx, barStart, beatSec, barInCycle, cycleIdx) {
-    const tight = bgmState.tightBus;
     const barData = barInCycle < 8
       ? (cycleIdx % 2 === 1 ? JINGLE_VERSE_A[barInCycle] : JINGLE_CHORUS_A[barInCycle])
       : JINGLE_CHORUS_B[barInCycle - 8];
-    const swing = 0.055 * beatSec;
+    const swing = 0.055 * beatSec; // 心地よい軽快スウィング感
     const offBeat = b => barStart + b * beatSec + ((Math.round(b * 2) % 2 === 1) ? swing : 0);
 
-    // 1. 跳ねるウォーキングベース（ドライ＆タイト）
+    // 1. 跳ねるウォーキングベース（4分音符ごと＋軽い付点跳ね）
     for (let b = 0; b < 4; b++) {
       const note = barData.walk[b % barData.walk.length];
-      schedulePizzBass(actx, barStart + b * beatSec, note, beatSec * 0.68, b === 0 || b === 2 ? 0.66 : 0.52);
+      schedulePizzBass(actx, barStart + b * beatSec, note, beatSec * 0.72, b === 0 || b === 2 ? 0.68 : 0.54);
     }
 
-    // 2. リズミカルなスタッカート和音コンピング
-    scheduleStaccatoComp(actx, barStart, barData.notes, beatSec * 0.40, 0.52);
-    scheduleStaccatoComp(actx, offBeat(1.5), barData.notes, beatSec * 0.30, 0.42);
-    scheduleStaccatoComp(actx, offBeat(2.5), barData.notes, beatSec * 0.32, 0.45);
+    // 2. リズミカルなスタッカート和音コンピング（表拍＋シンコペーション裏拍）
+    scheduleStaccatoComp(actx, barStart, barData.notes, beatSec * 0.44, 0.54);
+    scheduleStaccatoComp(actx, offBeat(1.5), barData.notes, beatSec * 0.34, 0.44);
+    scheduleStaccatoComp(actx, offBeat(2.5), barData.notes, beatSec * 0.36, 0.48);
     if (barInCycle % 2 === 1) {
-      scheduleStaccatoComp(actx, barStart + 3.0 * beatSec, barData.notes, beatSec * 0.28, 0.36);
+      scheduleStaccatoComp(actx, barStart + 3.0 * beatSec, barData.notes, beatSec * 0.30, 0.38);
     }
 
-    // 3. グルーヴパーカッション（すべて tightBus 経由でリバーブの膨らみなし）
-    scheduleSoftKick(actx, barStart, 0.62, tight);
-    scheduleSoftKick(actx, barStart + 2.0 * beatSec, 0.54, tight);
+    // 3. グルーヴパーカッション：軽快キック(1・3拍)＋ウッドリム/ブラシ(2・4拍)＋連続スレイベル
+    scheduleSoftKick(actx, barStart, 0.64);
+    scheduleSoftKick(actx, barStart + 2.0 * beatSec, 0.56);
     if (barInCycle % 2 === 0) {
-      scheduleSoftKick(actx, offBeat(2.5), 0.32, tight);
+      scheduleSoftKick(actx, offBeat(2.5), 0.34);
     }
-    scheduleWoodRim(actx, barStart + 1.0 * beatSec, 0.54);
-    scheduleWoodRim(actx, barStart + 3.0 * beatSec, 0.56);
+    scheduleWoodRim(actx, barStart + 1.0 * beatSec, 0.58);
+    scheduleWoodRim(actx, barStart + 3.0 * beatSec, 0.62);
 
-    // 控えめでドライな8分スレイ・ハイハット刻み（残響なし）
+    // そりの鈴（スレイベル）で8分スウィングの軽快な「シャン・チ・シャン・チ」刻み
     for (let k = 0; k < 8; k++) {
       const isDown = (k % 2 === 0);
       const t = offBeat(k * 0.5);
-      scheduleBrushAndSleigh(actx, t, true, isDown ? 0.44 : 0.24, tight);
+      if (isDown) {
+        scheduleBrushAndSleigh(actx, t, true, k === 0 || k === 4 ? 0.85 : 0.68);
+      } else {
+        scheduleBrushAndSleigh(actx, t, true, 0.42);
+      }
     }
 
-    // 4. ジングルベル主旋律（長いリバーブ／ディレイを通さず、歯切れのよいクリスタル＆オルゴールトーンで再生）
+    // 4. 16小節の締めくくり（約34秒に1回）にだけ、控えめにそっと入るターンアラウンド
+    if (barData.fill) {
+      const f = barData.fill;
+      const offs = [2.0, 2.5, 3.0];
+      for (let k = 0; k < 3; k++) {
+        const t = offBeat(offs[k]);
+        scheduleSleighShake(actx, t, 0.42 * (k === 2 ? 1.05 : 0.88), k === 2, -0.24 + k * 0.06);
+      }
+      scheduleHandbellNote(actx, barStart + 2.0 * beatSec, f.n1, beatSec * 0.52, 0.38, 0.16);
+      scheduleHandbellNote(actx, offBeat(2.5), f.n2, beatSec * 0.52, 0.42, 0.22);
+      for (let j = 0; j < f.chord3.length; j++) {
+        scheduleHandbellNote(actx, barStart + 3.0 * beatSec + j * 0.014, f.chord3[j], beatSec * 1.4, 0.44, j === 0 ? 0.12 : 0.28);
+      }
+    }
+
+    // 5. ジングルベル主旋律（澄んだクリスタルベル＋軽やかなオルゴール倍音の重なり）
     const mel = barData.mel || [];
     for (let i = 0; i < mel.length; i++) {
       const [bOff, noteStr, durBeats] = mel[i];
       const t = offBeat(bOff);
-      const pan = (i % 2 === 0 ? 0.12 : -0.12);
-      const noteDur = Math.min(1.05, durBeats * beatSec);
-      scheduleCrystalBell(actx, t, noteStr, noteDur, 0.68, pan, tight);
-      scheduleMusicBoxNote(actx, t, noteStr, 0.30, -pan * 0.6, tight, Math.min(0.65, noteDur + 0.12));
+      const pan = (i % 2 === 0 ? 0.14 : -0.14);
+      scheduleCrystalBell(actx, t, noteStr, durBeats * beatSec, 0.78, pan);
+      scheduleMusicBoxNote(actx, t, noteStr, 0.34, -pan * 0.6);
     }
 
     return beatSec * 4;
   }
 
-  /* ---------- ミニマル・テクノ (Dub / Minimal Micro-Techno × 冬の幾何学モチーフ) ---------- */
+  /* ---------- ミニマル・テクノ / クリックハウス (Click House / Microhouse × クリスマス旋律) ---------- */
   function scheduleTechnoKick(actx, time, velocity = 0.72) {
     const dest = bgmState.tightBus;
     if (!dest) return;
-    // タイトな4つ打ちサブキック（136Hz→45Hzの素早いピッチスイープ・残響ゼロ）
+    // Perlon / Raster-Noton 系の丸く深いサブキック（安っぽいレーザー音を排した純サイン低域＋極短ノイズ針クリック）
     const osc = actx.createOscillator();
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(136, time);
-    osc.frequency.exponentialRampToValueAtTime(46, time + 0.042);
+    osc.frequency.setValueAtTime(112, time);
+    osc.frequency.exponentialRampToValueAtTime(44, time + 0.036);
 
     const env = actx.createGain();
     env.gain.setValueAtTime(0.0001, time);
-    env.gain.linearRampToValueAtTime(0.185 * velocity, time + 0.005);
-    env.gain.exponentialRampToValueAtTime(0.075 * velocity, time + 0.085);
-    env.gain.exponentialRampToValueAtTime(0.0001, time + 0.21);
+    env.gain.linearRampToValueAtTime(0.185 * velocity, time + 0.004);
+    env.gain.exponentialRampToValueAtTime(0.072 * velocity, time + 0.080);
+    env.gain.exponentialRampToValueAtTime(0.0001, time + 0.20);
     osc.connect(env);
     env.connect(dest);
     osc.start(time);
-    osc.stop(time + 0.23);
+    osc.stop(time + 0.22);
 
-    // 極小のフェルト・トランジェントクリック
-    const clickOsc = actx.createOscillator();
-    clickOsc.type = 'triangle';
-    clickOsc.frequency.setValueAtTime(1650, time);
-    clickOsc.frequency.exponentialRampToValueAtTime(320, time + 0.012);
-    const cEnv = actx.createGain();
-    cEnv.gain.setValueAtTime(0.0001, time);
-    cEnv.gain.linearRampToValueAtTime(0.032 * velocity, time + 0.0015);
-    cEnv.gain.exponentialRampToValueAtTime(0.0001, time + 0.015);
-    clickOsc.connect(cEnv);
-    cEnv.connect(dest);
-    clickOsc.start(time);
-    clickOsc.stop(time + 0.02);
+    if (bgmState.noiseBuf) {
+      const clickSrc = actx.createBufferSource();
+      clickSrc.buffer = bgmState.noiseBuf;
+      const bp = actx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 4600;
+      bp.Q.value = 1.8;
+      const cEnv = actx.createGain();
+      cEnv.gain.setValueAtTime(0.0001, time);
+      cEnv.gain.linearRampToValueAtTime(0.024 * velocity, time + 0.001);
+      cEnv.gain.exponentialRampToValueAtTime(0.0001, time + 0.006);
+      clickSrc.connect(bp);
+      bp.connect(cEnv);
+      cEnv.connect(dest);
+      clickSrc.start(time, 0.13, 0.010);
+    }
   }
 
   function scheduleTechnoSub(actx, time, noteStr, duration, velocity = 0.62) {
@@ -4906,19 +4926,19 @@
     if (!dest) return;
     const freq = noteToFreq(noteStr);
     const dur = Math.max(0.09, duration);
-    const peak = 0.135 * velocity;
+    const peak = 0.138 * velocity;
 
     const lp = actx.createBiquadFilter();
     lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(360, time);
-    lp.frequency.exponentialRampToValueAtTime(130, time + dur);
-    lp.Q.value = 1.8;
+    lp.frequency.setValueAtTime(230, time);
+    lp.frequency.exponentialRampToValueAtTime(115, time + dur);
+    lp.Q.value = 0.85;
     lp.connect(dest);
 
     const env = actx.createGain();
     env.gain.setValueAtTime(0.0001, time);
-    env.gain.linearRampToValueAtTime(peak, time + 0.008);
-    env.gain.exponentialRampToValueAtTime(peak * 0.42, time + dur * 0.55);
+    env.gain.linearRampToValueAtTime(peak, time + 0.007);
+    env.gain.exponentialRampToValueAtTime(peak * 0.45, time + dur * 0.55);
     env.gain.exponentialRampToValueAtTime(0.0001, time + dur);
     env.connect(lp);
 
@@ -4929,77 +4949,99 @@
     sub.start(time);
     sub.stop(time + dur + 0.02);
 
-    const tri = actx.createOscillator();
-    tri.type = 'triangle';
-    tri.frequency.setValueAtTime(freq * 2, time);
+    const harm = actx.createOscillator();
+    harm.type = 'sine';
+    harm.frequency.setValueAtTime(freq * 2, time);
     const g2 = actx.createGain();
-    g2.gain.value = 0.24;
-    tri.connect(g2);
+    g2.gain.value = 0.16;
+    harm.connect(g2);
     g2.connect(env);
-    tri.start(time);
-    tri.stop(time + dur + 0.02);
+    harm.start(time);
+    harm.stop(time + dur + 0.02);
   }
 
   function scheduleTechnoHat(actx, time, isOpen = false, velocity = 0.45, panVal = 0.1) {
     const dest = bgmState.tightBus;
     if (!dest || !bgmState.noiseBuf) return;
-    const dur = isOpen ? 0.082 : 0.024;
-    const peak = (isOpen ? 0.036 : 0.024) * velocity;
+    const dur = isOpen ? 0.064 : 0.018;
+    const peak = (isOpen ? 0.030 : 0.021) * velocity;
 
     const src = actx.createBufferSource();
     src.buffer = bgmState.noiseBuf;
     const hp = actx.createBiquadFilter();
     hp.type = 'highpass';
-    hp.frequency.value = isOpen ? 6800 : 8200;
-    hp.Q.value = 0.9;
+    hp.frequency.value = isOpen ? 7600 : 9400;
+    hp.Q.value = 0.8;
 
     const env = actx.createGain();
     env.gain.setValueAtTime(0.0001, time);
-    env.gain.linearRampToValueAtTime(peak, time + 0.002);
+    env.gain.linearRampToValueAtTime(peak, time + 0.0015);
     env.gain.exponentialRampToValueAtTime(0.0001, time + dur);
 
     src.connect(hp);
     hp.connect(env);
     connectWithPan(actx, env, dest, panVal);
-    src.start(time, Math.abs(Math.sin(time * 31.7)) * 1.1, dur + 0.015);
+    src.start(time, Math.abs(Math.sin(time * 31.7)) * 1.1, dur + 0.012);
   }
 
-  function scheduleMicroClick(actx, time, freq = 1580, velocity = 0.42, panVal = -0.25) {
+  // クリックハウス特有の極短ビニール／デジタル・マイクロクリック粒子（安っぽいピッチ下降電子音を排除）
+  function scheduleMicroClick(actx, time, bpFreq = 5800, velocity = 0.44, panVal = -0.25, isSnap = false) {
     const dest = bgmState.tightBus;
-    if (!dest) return;
-    const osc = actx.createOscillator();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(freq, time);
-    osc.frequency.exponentialRampToValueAtTime(freq * 0.48, time + 0.016);
+    if (!dest || !bgmState.noiseBuf) return;
+    const dur = isSnap ? 0.028 : 0.0075;
+    const peak = (isSnap ? 0.048 : 0.036) * velocity;
+
+    const src = actx.createBufferSource();
+    src.buffer = bgmState.noiseBuf;
+    const bp = actx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = bpFreq;
+    bp.Q.value = isSnap ? 2.1 : 3.4;
 
     const env = actx.createGain();
     env.gain.setValueAtTime(0.0001, time);
-    env.gain.linearRampToValueAtTime(0.040 * velocity, time + 0.0015);
-    env.gain.exponentialRampToValueAtTime(0.0001, time + 0.018);
+    env.gain.linearRampToValueAtTime(peak, time + 0.001);
+    env.gain.exponentialRampToValueAtTime(0.0001, time + dur);
 
-    osc.connect(env);
+    src.connect(bp);
+    bp.connect(env);
     connectWithPan(actx, env, dest, panVal);
-    osc.start(time);
-    osc.stop(time + 0.024);
+    src.start(time, Math.abs(Math.sin(time * 43.3)) * 1.2, dur + 0.01);
+
+    // 2・4拍目のミニマルスナップには極短7msの乾いたウッドトランジェントを微かに添える
+    if (isSnap) {
+      const body = actx.createOscillator();
+      body.type = 'sine';
+      body.frequency.setValueAtTime(390, time);
+      body.frequency.exponentialRampToValueAtTime(190, time + 0.009);
+      const bEnv = actx.createGain();
+      bEnv.gain.setValueAtTime(0.0001, time);
+      bEnv.gain.linearRampToValueAtTime(0.024 * velocity, time + 0.001);
+      bEnv.gain.exponentialRampToValueAtTime(0.0001, time + 0.010);
+      body.connect(bEnv);
+      connectWithPan(actx, bEnv, dest, panVal);
+      body.start(time);
+      body.stop(time + 0.014);
+    }
   }
 
-  // Basic Channel / Maurizio 系ダブ・ミニマルテクノのフィルタード・マイナーコードスタブ
-  function scheduleDubChordStab(actx, time, notes, duration, cutoffPeak = 1650, velocity = 0.48, panVal = 0) {
+  // Jan Jelinek / Farben 系クリックハウスの温かく丸いローパス・マイクロコードグレイン（ノコギリ波を完全排除）
+  function scheduleDubChordStab(actx, time, notes, duration, cutoffPeak = 820, velocity = 0.42, panVal = 0) {
     const dest = bgmState.tightBus;
     if (!dest || !notes || !notes.length) return;
-    const dur = Math.max(0.12, duration);
-    const perVoice = (0.075 / Math.sqrt(notes.length)) * velocity;
+    const dur = Math.max(0.10, duration);
+    const perVoice = (0.068 / Math.sqrt(notes.length)) * velocity;
 
     const lp = actx.createBiquadFilter();
     lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(cutoffPeak, time);
-    lp.frequency.exponentialRampToValueAtTime(260, time + dur);
-    lp.Q.value = 2.4;
+    lp.frequency.setValueAtTime(Math.min(960, cutoffPeak), time);
+    lp.frequency.exponentialRampToValueAtTime(280, time + dur);
+    lp.Q.value = 0.75;
 
     const masterEnv = actx.createGain();
     masterEnv.gain.setValueAtTime(0.0001, time);
-    masterEnv.gain.linearRampToValueAtTime(1.0, time + 0.008);
-    masterEnv.gain.exponentialRampToValueAtTime(0.28, time + dur * 0.5);
+    masterEnv.gain.linearRampToValueAtTime(1.0, time + 0.005);
+    masterEnv.gain.exponentialRampToValueAtTime(0.24, time + dur * 0.5);
     masterEnv.gain.exponentialRampToValueAtTime(0.0001, time + dur);
 
     lp.connect(masterEnv);
@@ -5008,28 +5050,28 @@
     for (let i = 0; i < notes.length; i++) {
       const freq = noteToFreq(notes[i]);
       const osc = actx.createOscillator();
-      osc.type = i % 2 === 0 ? 'sawtooth' : 'triangle';
-      osc.frequency.setValueAtTime(freq * (i % 2 === 0 ? 0.999 : 1.001), time);
+      osc.type = i % 2 === 0 ? 'sine' : 'triangle';
+      osc.frequency.setValueAtTime(freq * (i % 2 === 0 ? 0.9992 : 1.0008), time);
       const vg = actx.createGain();
       vg.gain.value = perVoice;
       osc.connect(vg);
       vg.connect(lp);
       osc.start(time);
-      osc.stop(time + dur + 0.025);
+      osc.stop(time + dur + 0.02);
     }
   }
 
-  // 氷の結晶のような極短FM/サイン・ミニマルプラック（Carol of the Bells 4音動機をポリリズム配置）
-  function scheduleMinimalPluck(actx, time, noteStr, velocity = 0.46, panVal = 0.18) {
+  // 背後の高域クリックハウス・マイクロピンプリック（38msの繊細な高域サイン粒子）
+  function scheduleMinimalPluck(actx, time, noteStr, velocity = 0.24, panVal = 0.22) {
     const dest = bgmState.tightBus;
     if (!dest) return;
-    const freq = noteToFreq(noteStr);
-    const dur = 0.125;
-    const peak = 0.058 * velocity;
+    const freq = noteToFreq(octaveUp(noteStr, 1));
+    const dur = 0.042;
+    const peak = 0.030 * velocity;
 
     const env = actx.createGain();
     env.gain.setValueAtTime(0.0001, time);
-    env.gain.linearRampToValueAtTime(peak, time + 0.003);
+    env.gain.linearRampToValueAtTime(peak, time + 0.0015);
     env.gain.exponentialRampToValueAtTime(0.0001, time + dur);
     connectWithPan(actx, env, dest, panVal);
 
@@ -5038,99 +5080,207 @@
     osc1.frequency.setValueAtTime(freq, time);
     osc1.connect(env);
     osc1.start(time);
-    osc1.stop(time + dur + 0.02);
-
-    const osc2 = actx.createOscillator();
-    osc2.type = 'triangle';
-    osc2.frequency.setValueAtTime(freq * 2.0, time);
-    const g2 = actx.createGain();
-    g2.gain.setValueAtTime(0.32, time);
-    g2.gain.exponentialRampToValueAtTime(0.01, time + 0.045);
-    osc2.connect(g2);
-    g2.connect(env);
-    osc2.start(time);
-    osc2.stop(time + 0.055);
+    osc1.stop(time + dur + 0.012);
   }
 
-  const MINIMAL_TECHNO_PHASES = [
-    // Bars 0-3: Cm9
-    { sub: 'C2', subAlt: 'G1', stab: ['C4','Eb4','G4','Bb4','D5'], motif: ['Eb5','D5','Eb5','C5'] },
-    // Bars 4-7: Abmaj9
-    { sub: 'Ab1', subAlt: 'Eb2', stab: ['Ab3','C4','Eb4','G4','Bb4'], motif: ['Eb5','D5','Eb5','C5'] },
-    // Bars 8-11: Fm9
-    { sub: 'F1', subAlt: 'C2', stab: ['F3','Ab3','C4','Eb4','G4'], motif: ['F5','Eb5','F5','C5'] },
-    // Bars 12-15: Gm7 -> G7sus4
-    { sub: 'G1', subAlt: 'D2', stab: ['G3','Bb3','D4','F4','A4'], motif: ['G5','F5','G5','D5'] },
+  // クリックハウス主旋律用：1オクターブ高い（C6〜C7帯）純サイン・ガラスドロップレット＋2msマイクロクリック粒子
+  // （チープな三角波シンセ感を排除し、Alva Noto / Jan Jelinek / Perlon 風の洗練された高域マイクロトーンに）
+  function scheduleClickHouseLead(actx, time, noteStr, velocity = 0.68, panVal = 0.12) {
+    const dest = bgmState.tightBus;
+    if (!dest) return;
+    const highNote = octaveUp(noteStr, 1); // 1オクターブ上の透明な高域レジスター (1046Hz〜2637Hz)
+    const freq = noteToFreq(highNote);
+    const dur = 0.115; // 長く伸ばさず、水滴／氷晶のようにスパッと切れるマイクロエンベロープ
+    const peak = 0.062 * velocity;
+
+    const env = actx.createGain();
+    env.gain.setValueAtTime(0.0001, time);
+    env.gain.linearRampToValueAtTime(peak, time + 0.0018);
+    env.gain.exponentialRampToValueAtTime(peak * 0.22, time + 0.032);
+    env.gain.exponentialRampToValueAtTime(0.0001, time + dur);
+    connectWithPan(actx, env, dest, panVal);
+
+    // 濁りのない純粋な高域サイン波コア
+    const osc1 = actx.createOscillator();
+    osc1.type = 'sine';
+    osc1.frequency.setValueAtTime(freq, time);
+    osc1.connect(env);
+    osc1.start(time);
+    osc1.stop(time + dur + 0.015);
+
+    // ガラス質の繊細なオクターブ倍音（22msだけ極薄く煌めく）
+    if (freq * 2 < 9500) {
+      const shimmer = actx.createOscillator();
+      shimmer.type = 'sine';
+      shimmer.frequency.setValueAtTime(freq * 2.0, time);
+      const sEnv = actx.createGain();
+      sEnv.gain.setValueAtTime(0.0001, time);
+      sEnv.gain.linearRampToValueAtTime(peak * 0.16, time + 0.001);
+      sEnv.gain.exponentialRampToValueAtTime(0.0001, time + 0.024);
+      shimmer.connect(sEnv);
+      connectWithPan(actx, sEnv, dest, -panVal);
+      shimmer.start(time);
+      shimmer.stop(time + 0.032);
+    }
+
+    // クリックハウスらしい 2.5ms の微細なデジタル・ニードルクリック（音頭の粒立ち）
+    if (bgmState.noiseBuf) {
+      const cSrc = actx.createBufferSource();
+      cSrc.buffer = bgmState.noiseBuf;
+      const hp = actx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = 8400;
+      const cEnv = actx.createGain();
+      cEnv.gain.setValueAtTime(0.0001, time);
+      cEnv.gain.linearRampToValueAtTime(0.018 * velocity, time + 0.0008);
+      cEnv.gain.exponentialRampToValueAtTime(0.0001, time + 0.0038);
+      cSrc.connect(hp);
+      hp.connect(cEnv);
+      connectWithPan(actx, cEnv, dest, panVal);
+      cSrc.start(time, Math.abs(Math.sin(time * 57.1)) * 1.1, 0.008);
+    }
+  }
+
+  // 裏拍オープンハットに極薄く重ねるドライな電子スレイベル粒子（32msのタイトな超高域煌めき）
+  function scheduleTechnoSleighTick(actx, time, velocity = 0.30) {
+    const dest = bgmState.tightBus;
+    if (!dest) return;
+    const freqs = [4698.6, 6271.9]; // D8 / G8
+    for (let i = 0; i < freqs.length; i++) {
+      const osc = actx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freqs[i], time);
+      const env = actx.createGain();
+      env.gain.setValueAtTime(0.0001, time);
+      env.gain.linearRampToValueAtTime(0.0065 * velocity, time + 0.0015);
+      env.gain.exponentialRampToValueAtTime(0.0001, time + 0.030);
+      osc.connect(env);
+      connectWithPan(actx, env, dest, i === 0 ? -0.24 : 0.24);
+      osc.start(time);
+      osc.stop(time + 0.038);
+    }
+  }
+
+  // クリックハウス × クリスマスソング 16小節データ（16分ステップ表記: [step0_15, note, durSteps]）
+  // 演奏時に scheduleClickHouseLead 内で +1オクターブ（C6〜C7帯）へシフトし、極短ガラス粒子＆マイクロスタッターで再生
+  const TECHNO_CAROL_DECK = [
+    { sub:'C2', subAlt:'G1', stab:['E4','G4','B4','D5'], arp:['C5','G4','E5','G4'], mel:[[0,'G5',5],[6,'F5',2],[8,'E5',3],[12,'D5',3]] },
+    { sub:'A1', subAlt:'E2', stab:['C4','E4','G4','B4'], arp:['A4','E5','C5','E5'], mel:[[0,'C5',3],[4,'D5',3],[8,'E5',3],[12,'C5',3]] },
+    { sub:'D2', subAlt:'G1', stab:['F4','A4','C5','E5'], arp:['D5','A4','F5','A4'], mel:[[0,'D5',2],[2,'E5',2],[4,'F5',2],[6,'D5',2],[8,'E5',5],[14,'D5',2]] },
+    { sub:'C2', subAlt:'G1', stab:['E4','G4','B4','D5'], arp:['C5','G5','E5','B4'], mel:[[0,'C5',3],[4,'B4',3],[8,'C5',6]] },
+    { sub:'C2', subAlt:'G1', stab:['E4','G4','B4','D5'], arp:['C5','G4','E5','G4'], mel:[[0,'G5',5],[6,'F5',2],[8,'E5',3],[12,'D5',3]] },
+    { sub:'F1', subAlt:'C2', stab:['F4','A4','C5','E5'], arp:['F4','C5','A4','C5'], mel:[[0,'C5',3],[4,'D5',3],[8,'E5',3],[12,'C5',3]] },
+    { sub:'D2', subAlt:'G1', stab:['F4','A4','C5','E5'], arp:['D5','A4','F5','A4'], mel:[[0,'D5',2],[2,'E5',2],[4,'F5',2],[6,'D5',2],[8,'E5',5],[14,'D5',2]] },
+    { sub:'C2', subAlt:'G1', stab:['E4','G4','B4','D5'], arp:['C5','G5','E5','C6'], mel:[[0,'C5',3],[4,'B4',3],[8,'C5',6]] },
+    { sub:'G1', subAlt:'D2', stab:['F4','A4','C5','D5'], arp:['G4','D5','B4','D5'], mel:[[0,'D5',5],[6,'E5',2],[8,'F5',3],[12,'D5',3]] },
+    { sub:'A1', subAlt:'E2', stab:['C4','E4','G4','B4'], arp:['A4','E5','C5','E5'], mel:[[0,'E5',5],[6,'F5',2],[8,'G5',3],[12,'D5',3]] },
+    { sub:'D2', subAlt:'A1', stab:['F#4','A4','C5','E5'],arp:['D5','A4','F#5','A4'],mel:[[0,'E5',2],[2,'F#5',2],[4,'G5',3],[8,'A5',2],[10,'B5',2],[12,'C6',3]] },
+    { sub:'G1', subAlt:'D2', stab:['F4','A4','B4','D5'], arp:['G4','D5','B4','G5'], mel:[[0,'B5',3],[4,'A5',3],[8,'G5',6]] },
+    { sub:'C2', subAlt:'G1', stab:['E4','G4','B4','D5'], arp:['C5','G4','E5','G4'], mel:[[0,'G5',5],[6,'F5',2],[8,'E5',3],[12,'D5',3]] },
+    { sub:'A1', subAlt:'E2', stab:['C4','E4','G4','B4'], arp:['A4','E5','C5','E5'], mel:[[0,'C5',3],[4,'D5',3],[8,'E5',3],[12,'C5',3]] },
+    { sub:'F1', subAlt:'C2', stab:['F4','A4','C5','E5'], arp:['F5','C5','A4','C5'], mel:[[0,'A5',2],[2,'A5',2],[4,'A5',2],[6,'A5',2],[8,'G5',5],[14,'F5',2]] },
+    { sub:'C2', subAlt:'G1', stab:['E4','G4','B4','D5'], arp:['C5','G5','E5','C6'], mel:[[0,'E5',3],[4,'D5',3],[8,'C5',6]] },
+  ];
+
+  const TECHNO_CAROL_GLORIA = [
+    { sub:'C2', subAlt:'G1', stab:['E4','G4','B4','D5'], arp:['C5','G4','E5','G4'], mel:[[0,'E5',3],[4,'E5',3],[8,'E5',3],[12,'G5',3]] },
+    { sub:'G1', subAlt:'C2', stab:['F4','A4','C5','E5'], arp:['G4','D5','C5','E5'], mel:[[0,'G5',5],[6,'F5',2],[8,'E5',6]] },
+    { sub:'A1', subAlt:'E2', stab:['C4','E4','G4','B4'], arp:['A4','E5','C5','E5'], mel:[[0,'E5',3],[4,'D5',3],[8,'E5',3],[12,'G5',3]] },
+    { sub:'G1', subAlt:'D2', stab:['F4','A4','B4','D5'], arp:['G4','D5','B4','D5'], mel:[[0,'E5',5],[6,'D5',2],[8,'C5',6]] },
+    { sub:'F1', subAlt:'C2', stab:['F4','A4','C5','E5'], arp:['F4','C5','A4','C5'], mel:[[0,'E5',3],[4,'E5',3],[8,'E5',3],[12,'G5',3]] },
+    { sub:'C2', subAlt:'G1', stab:['E4','G4','B4','D5'], arp:['C5','G4','E5','G4'], mel:[[0,'G5',5],[6,'F5',2],[8,'E5',6]] },
+    { sub:'D2', subAlt:'A1', stab:['F4','A4','C5','E5'], arp:['D5','A4','F5','A4'], mel:[[0,'E5',3],[4,'D5',3],[8,'E5',3],[12,'G5',3]] },
+    { sub:'C2', subAlt:'G1', stab:['E4','G4','B4','D5'], arp:['C5','G5','E5','B4'], mel:[[0,'E5',5],[6,'D5',2],[8,'C5',6]] },
+    { sub:'A1', subAlt:'E2', stab:['C4','E4','G4','B4'], arp:['A4','E5','C5','E5'], mel:[[0,'G5',5],[6,'A5',2],[8,'G5',2],[10,'F5',2],[12,'E5',2],[14,'F5',2]] },
+    { sub:'D2', subAlt:'G1', stab:['F4','A4','C5','E5'], arp:['D5','A4','G4','B4'], mel:[[0,'G5',5],[6,'F5',2],[8,'E5',2],[10,'D5',2],[12,'C5',2],[14,'D5',2]] },
+    { sub:'F1', subAlt:'C2', stab:['F4','A4','C5','E5'], arp:['F4','C5','A4','C5'], mel:[[0,'E5',5],[6,'D5',2],[8,'C5',2],[10,'B4',2],[12,'A4',2],[14,'B4',2]] },
+    { sub:'G1', subAlt:'D2', stab:['F4','A4','B4','D5'], arp:['G4','D5','B4','D5'], mel:[[0,'C5',5],[6,'D5',2],[8,'G4',6]] },
+    { sub:'C2', subAlt:'F1', stab:['E4','G4','B4','D5'], arp:['C5','G4','F4','A4'], mel:[[0,'C5',3],[4,'D5',3],[8,'E5',3],[12,'F5',3]] },
+    { sub:'G1', subAlt:'D2', stab:['F4','A4','B4','D5'], arp:['G4','D5','B4','G5'], mel:[[0,'E5',6],[8,'D5',6]] },
+    { sub:'A1', subAlt:'F1', stab:['C4','E4','G4','B4'], arp:['A4','E5','F4','C5'], mel:[[0,'G5',5],[6,'A5',2],[8,'G5',2],[10,'F5',2],[12,'E5',2],[14,'F5',2]] },
+    { sub:'C2', subAlt:'G1', stab:['E4','G4','B4','D5'], arp:['C5','G5','E5','C6'], mel:[[0,'E5',3],[4,'D5',3],[8,'C5',6]] },
   ];
 
   function scheduleMinimalTechnoBar(actx, barStart, beatSec, barInCycle, cycleIdx) {
     const step16 = beatSec * 0.25;
-    const microSwing = step16 * 0.07;
+    const microSwing = step16 * 0.08; // クリックハウスらしい微細な16分ポケット
     const stepTime = s => barStart + s * step16 + (s % 2 === 1 ? microSwing : 0);
-    const phase = MINIMAL_TECHNO_PHASES[Math.floor(barInCycle / 4) % 4];
+    const barData = (cycleIdx % 2 === 1 ? TECHNO_CAROL_GLORIA : TECHNO_CAROL_DECK)[barInCycle];
 
-    // 1. 4つ打ちミニマル・サブキック（16小節中ずっとブレずに推進、4小節末のみ16分ゴースト）
+    // 1. 深く丸い4つ打ちサブキック（122 BPM）
     for (let b = 0; b < 4; b++) {
-      scheduleTechnoKick(actx, barStart + b * beatSec, b === 0 ? 0.78 : 0.72);
+      scheduleTechnoKick(actx, barStart + b * beatSec, b === 0 ? 0.76 : 0.70);
     }
     if (barInCycle % 4 === 3) {
-      scheduleTechnoKick(actx, stepTime(15), 0.38);
+      scheduleTechnoKick(actx, stepTime(15), 0.34);
     }
 
-    // 2. 裏拍＆16分シンコペーションのローリング・サブベース
+    // 2. 裏拍＆16分シンコペーションの純サイン系サブベース
     const subSteps = [
-      [2,  phase.sub,    0.66, 0.19],
-      [6,  phase.sub,    0.60, 0.16],
-      [7,  phase.subAlt, 0.44, 0.12],
-      [10, phase.sub,    0.64, 0.19],
-      [13, phase.subAlt, 0.42, 0.12],
-      [14, phase.sub,    0.58, 0.17],
+      [2,  barData.sub,    0.64, 0.19],
+      [6,  barData.sub,    0.56, 0.16],
+      [7,  barData.subAlt, 0.40, 0.12],
+      [10, barData.sub,    0.62, 0.19],
+      [13, barData.subAlt, 0.38, 0.12],
+      [14, barData.sub,    0.54, 0.17],
     ];
     for (let i = 0; i < subSteps.length; i++) {
       const [st, note, vel, durB] = subSteps[i];
       scheduleTechnoSub(actx, stepTime(st), note, durB * 4 * step16, vel);
     }
 
-    // 3. 16分クローズドハット＋裏拍オープンハット＋マイクロクリック
-    const hatVel = [0.22, 0.30, 0.52, 0.26, 0.20, 0.32, 0.54, 0.28, 0.22, 0.30, 0.52, 0.28, 0.20, 0.34, 0.56, 0.32];
+    // 3. 超高域マイクロハット＋裏拍ドライ電子スレイ粒子＋ビニール／デジタル・マイクロクリック群
+    const hatVel = [0.18, 0.24, 0.46, 0.22, 0.16, 0.26, 0.48, 0.24, 0.18, 0.24, 0.46, 0.24, 0.16, 0.28, 0.50, 0.26];
     for (let s = 0; s < 16; s++) {
       const isOpen = (s % 4 === 2);
-      scheduleTechnoHat(actx, stepTime(s), isOpen, hatVel[s], (s % 2 === 0 ? -0.14 : 0.14));
+      scheduleTechnoHat(actx, stepTime(s), isOpen, hatVel[s], (s % 2 === 0 ? -0.16 : 0.16));
+      if (isOpen) {
+        scheduleTechnoSleighTick(actx, stepTime(s), 0.30);
+      }
     }
 
-    // 2・4拍目のタイトなミニマル・リムクラップ＆左右に散るマイクログリッチクリック
-    scheduleMicroClick(actx, barStart + 1.0 * beatSec, 1120, 0.58, 0.04);
-    scheduleMicroClick(actx, barStart + 3.0 * beatSec, 1120, 0.62, -0.04);
-    scheduleMicroClick(actx, stepTime(3),  2180, 0.38, -0.34);
-    scheduleMicroClick(actx, stepTime(11), 1760, 0.40,  0.34);
-    if (barInCycle % 2 === 1) {
-      scheduleMicroClick(actx, stepTime(9),  2540, 0.32, -0.28);
-      scheduleMicroClick(actx, stepTime(14), 1440, 0.34,  0.28);
-    }
+    // 2・4拍目の乾いたマイクロスナップ＆左右に細かく散るクリックハウス粒子
+    scheduleMicroClick(actx, barStart + 1.0 * beatSec, 3800, 0.58,  0.04, true);
+    scheduleMicroClick(actx, barStart + 3.0 * beatSec, 3800, 0.62, -0.04, true);
+    scheduleMicroClick(actx, stepTime(3),  7200, 0.42, -0.40, false);
+    scheduleMicroClick(actx, stepTime(7),  9200, 0.34,  0.38, false);
+    scheduleMicroClick(actx, stepTime(11), 6400, 0.44,  0.40, false);
+    scheduleMicroClick(actx, stepTime(15), 8600, 0.36, -0.36, false);
 
-    // 4. ダブ・テクノのフィルタード・マイナー9thスタブ（付点8分のドライ・アナログエコー風減衰）
+    // 4. Jan Jelinek 風の温かく丸いローパス・マイクロコード（中低域を柔らかく包み、高域メロディを引き立てる）
     const filterWave = 0.5 + 0.5 * Math.sin((barInCycle + cycleIdx * 16) * 0.45);
-    const mainCutoff = 1150 + 850 * filterWave;
-    scheduleDubChordStab(actx, stepTime(3), phase.stab, step16 * 1.9, mainCutoff, 0.52, -0.10);
-    // 付点8分（+3ステップずつ）のドライ・ダブエコー（リバーブで濁らせずフィルターを閉じて減衰）
-    scheduleDubChordStab(actx, stepTime(6), phase.stab, step16 * 1.6, mainCutoff * 0.56, 0.28,  0.16);
-    scheduleDubChordStab(actx, stepTime(9), phase.stab, step16 * 1.4, mainCutoff * 0.36, 0.15, -0.18);
+    const mainCutoff = 620 + 300 * filterWave;
+    scheduleDubChordStab(actx, stepTime(3), barData.stab, step16 * 1.6, mainCutoff, 0.40, -0.14);
+    scheduleDubChordStab(actx, stepTime(6), barData.stab, step16 * 1.3, mainCutoff * 0.68, 0.22, 0.18);
     if (barInCycle % 2 === 0) {
-      scheduleDubChordStab(actx, stepTime(12), phase.stab, step16 * 1.7, mainCutoff * 0.78, 0.38, 0.12);
+      scheduleDubChordStab(actx, stepTime(12), barData.stab, step16 * 1.4, mainCutoff * 0.82, 0.30, 0.12);
     }
 
-    // 5. 後半2小節ごとに浮かび上がる冬の幾何学ミニマル・パルス（Carol of the Bells 4音動機を付点8分ポリリズムで配置）
-    if (barInCycle % 4 >= 2) {
-      const polySteps = [0, 3, 6, 10];
-      for (let i = 0; i < 4; i++) {
-        const note = phase.motif[i];
-        const t = stepTime(polySteps[i]);
-        const pan = (i % 2 === 0 ? -0.22 : 0.22);
-        scheduleMinimalPluck(actx, t, note, 0.52, pan);
-        // 3ステップ後に1オクターブ上で小さくピンポン反射
-        if (polySteps[i] + 3 < 16) {
-          scheduleMinimalPluck(actx, stepTime(polySteps[i] + 3), octaveUp(note, 1), 0.20, -pan);
-        }
+    // 5. 高域（C6〜G6帯）の微細な16分マイクロピンプリック背景
+    const melStepSet = {};
+    const mel = barData.mel || [];
+    for (let i = 0; i < mel.length; i++) {
+      melStepSet[mel[i][0]] = true;
+    }
+    for (let s = 0; s < 16; s += 2) {
+      if (melStepSet[s]) continue;
+      const arpNote = barData.arp[(s >> 1) % barData.arp.length];
+      scheduleMinimalPluck(actx, stepTime(s), arpNote, 0.22, (s % 4 === 0 ? -0.28 : 0.28));
+    }
+
+    // 6. クリックハウス主旋律：1オクターブ高いガラス質の極短サイン粒子＋マイクロスタッター反射
+    for (let i = 0; i < mel.length; i++) {
+      const [st, noteStr, durSteps] = mel[i];
+      const t = stepTime(st);
+      const pan = (i % 2 === 0 ? 0.14 : -0.14);
+      scheduleClickHouseLead(actx, t, noteStr, 0.76, pan);
+
+      // 長めの音符はベタッと伸ばさず、クリックハウスらしい微細なグリッチ／マイクロスタッター粒子で余白を刻む
+      if (durSteps >= 3 && st + 2 < 16 && !melStepSet[st + 2]) {
+        scheduleClickHouseLead(actx, stepTime(st + 2), noteStr, 0.28, -pan * 1.8);
+      }
+      if (durSteps >= 5 && st + 4 < 16 && !melStepSet[st + 4]) {
+        scheduleClickHouseLead(actx, stepTime(st + 4), noteStr, 0.16, pan * 1.8);
       }
     }
 

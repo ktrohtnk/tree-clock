@@ -405,14 +405,15 @@
     <button id="btn-bgm-toggle">🔇 BGM: OFF</button>
     <button id="btn-bgm-chill" class="theme-active">🎄 チルRhodes &amp; ベル</button>
     <button id="btn-bgm-box">❄️ オルゴール &amp; パッド</button>
+    <button id="btn-bgm-jingle">🔔 ジングルベル・リズム</button>
     <div class="bgm-vol-row">
       <span id="bgm-vol-label">🔉 音量</span>
-      <input id="bgm-vol-slider" type="range" min="5" max="100" step="1" value="38" aria-label="BGM Volume">
-      <span id="bgm-vol-val">38%</span>
+      <input id="bgm-vol-slider" type="range" min="5" max="100" step="1" value="60" aria-label="BGM Volume">
+      <span id="bgm-vol-val">60%</span>
     </div>
     <div class="bgm-vol-row">
       <span id="bgm-bpm-label">⏱️ テンポ</span>
-      <input id="bgm-bpm-slider" type="range" min="68" max="128" step="1" value="92" aria-label="BGM Tempo BPM">
+      <input id="bgm-bpm-slider" type="range" min="68" max="144" step="1" value="92" aria-label="BGM Tempo BPM">
       <span id="bgm-bpm-val">92 BPM</span>
     </div>
   </div>
@@ -470,6 +471,7 @@
 
   <div id="grp-display" class="group-title">ディスプレイ（デュアル縦モニター対応）</div>
   <div class="btn-group">
+    <button id="btn-bg-tone">🌌 背景: ダーク</button>
     <button id="btn-info-overlay" class="theme-active">🕒 時刻・日付・気温表示: ON</button>
     <button id="btn-aspect-mode" class="theme-active">📐 比率: 縦モニター×2 (2160×1920)</button>
     <button id="btn-split-guide">◫ 中央分割ガイド (1080|1080): OFF</button>
@@ -834,6 +836,7 @@
   let treeShape = 'threeTier'; // 'threeTier' | 'triangle' | 'star'
   let clockScaleMode = 'large'; // 'large' | 'huge' | 'standard'
   let aspectMode = 'dual2160x1920'; // 'dual2160x1920' | 'fill'
+  let bgTone = 'dark';              // 'dark' | 'bright'
   let showSplitGuide = false;
   let showInfoOverlay = true;
 
@@ -844,6 +847,8 @@
     if (['threeTier', 'triangle', 'star'].includes(savedShape)) treeShape = savedShape;
     const savedAspect = localStorage.getItem('treeclock.aspect');
     if (['dual2160x1920', 'fill'].includes(savedAspect)) aspectMode = savedAspect;
+    const savedBgTone = localStorage.getItem('treeclock.bgTone');
+    if (savedBgTone === 'dark' || savedBgTone === 'bright') bgTone = savedBgTone;
     const savedInfo = localStorage.getItem('treeclock.info');
     if (savedInfo === '0') showInfoOverlay = false;
   } catch (_) {}
@@ -1436,11 +1441,14 @@
     return { stem, box };
   }
 
-  function buildBorderMetrics(innerPts, seamInnerPts, outerPts) {
+  function buildBorderMetrics(innerPts, seamInnerPts, outerPts, borderW = 0, sharpCorners = false) {
     const n = innerPts.length;
     const segments = new Array(n);
     const cum = new Array(n + 1);
     cum[0] = 0;
+
+    const dirs = new Array(n);
+    const norms = new Array(n);
     for (let i = 0; i < n; i++) {
       const next = (i + 1) % n;
       const dx = innerPts[next].x - innerPts[i].x;
@@ -1448,18 +1456,76 @@
       const edgeLen = Math.hypot(dx, dy) || 1;
       const ux = dx / edgeLen;
       const uy = dy / edgeLen;
-      const quad = [seamInnerPts[i], outerPts[i], outerPts[next], seamInnerPts[next]];
+      dirs[i] = { x: ux, y: uy };
+      norms[i] = { x: uy, y: -ux };
+    }
+
+    let cutIn = null;
+    let cutOut = null;
+    let isConvexV = null;
+    if (sharpCorners && borderW > 0) {
+      // もみの木など鋭角コーナーを持つ形状では、手前の辺が先端まで真っすぐ進み切ってから
+      // 次の辺が垂直カット（フル幅）で折り返すようにコーナー分割する
+      const seamInset = Math.min(0.8, borderW * 0.15);
+      cutIn = new Array(n);
+      cutOut = new Array(n);
+      isConvexV = new Array(n);
+      for (let k = 0; k < n; k++) {
+        const uIn = dirs[(k - 1 + n) % n];
+        const uOut = dirs[k];
+        const nOut = norms[k];
+        const cross = uIn.x * uOut.y - uIn.y * uOut.x;
+        isConvexV[k] = cross > 0;
+        if (k === 0) {
+          cutIn[0] = seamInnerPts[0];
+          cutOut[0] = outerPts[0];
+        } else if (isConvexV[k]) {
+          cutIn[k] = {
+            x: innerPts[k].x - nOut.x * seamInset,
+            y: innerPts[k].y - nOut.y * seamInset,
+          };
+          cutOut[k] = {
+            x: innerPts[k].x + nOut.x * borderW,
+            y: innerPts[k].y + nOut.y * borderW,
+          };
+        } else {
+          cutOut[k] = outerPts[k];
+          cutIn[k] = {
+            x: outerPts[k].x - nOut.x * (borderW + seamInset),
+            y: outerPts[k].y - nOut.y * (borderW + seamInset),
+          };
+        }
+      }
+    }
+
+    for (let i = 0; i < n; i++) {
+      const next = (i + 1) % n;
+      const ux = dirs[i].x;
+      const uy = dirs[i].y;
+      let quad;
+      if (cutIn) {
+        if (next === 0) {
+          quad = [cutIn[i], cutOut[i], outerPts[0], seamInnerPts[0]];
+        } else if (isConvexV[next]) {
+          quad = [cutIn[i], cutOut[i], outerPts[next], cutOut[next], cutIn[next], seamInnerPts[next]];
+        } else {
+          quad = [cutIn[i], cutOut[i], cutOut[next], cutIn[next], seamInnerPts[next]];
+        }
+      } else {
+        quad = [seamInnerPts[i], outerPts[i], outerPts[next], seamInnerPts[next]];
+      }
       let sMin = Infinity, sMax = -Infinity;
       let cxQ = 0, cyQ = 0;
-      for (let k = 0; k < 4; k++) {
+      const qLen = quad.length;
+      for (let k = 0; k < qLen; k++) {
         const s = quad[k].x * ux + quad[k].y * uy;
         if (s < sMin) sMin = s;
         if (s > sMax) sMax = s;
         cxQ += quad[k].x;
         cyQ += quad[k].y;
       }
-      cxQ *= 0.25;
-      cyQ *= 0.25;
+      cxQ /= qLen;
+      cyQ /= qLen;
       const sRef = cxQ * ux + cyQ * uy;
       const pMin = { x: cxQ + (sMin - sRef) * ux, y: cyQ + (sMin - sRef) * uy };
       const pMax = { x: cxQ + (sMax - sRef) * ux, y: cyQ + (sMax - sRef) * uy };
@@ -1552,7 +1618,7 @@
       starY,
       starR,
       starOuterR: 0,
-      borderMetrics: buildBorderMetrics(innerPts, seamInnerPts, outerPts),
+      borderMetrics: buildBorderMetrics(innerPts, seamInnerPts, outerPts, borderW, true),
     };
   }
 
@@ -1875,14 +1941,15 @@
     sparkle: i % 6 === 0,
   }));
 
-  const CLOUDS = Array.from({ length: 7 }, (_, i) => ({
-    nx: (i / 7) + rng() * 0.1,
-    ny: 0.08 + (i % 3) * 0.11 + rng() * 0.05,
-    wNorm: 0.16 + rng() * 0.18,
-    hNorm: 0.042 + rng() * 0.032,
-    speed: 0.008 + rng() * 0.010,
-    alpha: 0.07 + rng() * 0.08,
-  }));
+  // フラット＆ミニマルな幾何学雲（2層の奥行き＋整ったプロポーションでゆっくり流す）
+  const CLOUDS = [
+    { nx: 0.08, ny: 0.14, hNorm: 0.068, aspect: 2.55, speed: 0.0046, layer: 0, variant: 0 },
+    { nx: 0.56, ny: 0.11, hNorm: 0.056, aspect: 2.40, speed: 0.0038, layer: 0, variant: 1 },
+    { nx: 0.80, ny: 0.30, hNorm: 0.060, aspect: 2.50, speed: 0.0042, layer: 0, variant: 2 },
+    { nx: 0.22, ny: 0.27, hNorm: 0.076, aspect: 2.48, speed: 0.0074, layer: 1, variant: 1 },
+    { nx: 0.68, ny: 0.21, hNorm: 0.066, aspect: 2.38, speed: 0.0066, layer: 1, variant: 0 },
+    { nx: 0.42, ny: 0.37, hNorm: 0.052, aspect: 2.32, speed: 0.0060, layer: 1, variant: 2 },
+  ];
 
   const RAIN_DROPS = Array.from({ length: 96 }, (_, i) => ({
     nx: rng(),
@@ -1923,38 +1990,19 @@
     alpha: 0.06 + rng() * 0.065,
   }));
 
-  // 昼間の晴れ（☀️ Clear）を彩る陽だまりの光の粒・斜めサンビーム・光学ボケ
-  const SUN_MOTES = Array.from({ length: 34 }, (_, i) => ({
-    nx: rng(),
-    ny: rng(),
-    r: 1.4 + rng() * 3.1,
-    speedY: 0.008 + rng() * 0.014,
-    swayAmp: 0.014 + rng() * 0.022,
-    swayFreq: 0.45 + rng() * 0.65,
-    twinkleFreq: 0.9 + rng() * 1.6,
-    phase: rng() * TAU,
-    alpha: 0.24 + rng() * 0.36,
-    isFront: (i % 5) === 0,
-  }));
-
-  const SUN_BEAMS = [
-    { angle: 2.13, halfSpread: 0.052, lenScale: 1.02, alpha: 0.13, speed: 0.36, phase: 0.2 },
-    { angle: 2.27, halfSpread: 0.078, lenScale: 1.08, alpha: 0.16, speed: 0.29, phase: 1.5 },
-    { angle: 2.42, halfSpread: 0.046, lenScale: 0.96, alpha: 0.12, speed: 0.43, phase: 2.8 },
-    { angle: 2.56, halfSpread: 0.066, lenScale: 1.05, alpha: 0.14, speed: 0.33, phase: 4.1 },
-    { angle: 2.71, halfSpread: 0.042, lenScale: 0.88, alpha: 0.10, speed: 0.48, phase: 5.3 },
+  // 背景トーン①：ダーク（デフォルト — 落ち着いた深い夜空・トワイライト系）
+  const WEATHER_BACKDROP_TIMES_DARK = [
+    { hour: 0.0,  top: { h: 226, s: 36, l: 5.5 }, mid: { h: 223, s: 33, l: 8.2  }, bot: { h: 220, s: 30, l: 11.0 } },
+    { hour: 5.0,  top: { h: 235, s: 38, l: 9.0 }, mid: { h: 268, s: 36, l: 13.0 }, bot: { h: 325, s: 34, l: 16.5 } },
+    { hour: 8.0,  top: { h: 214, s: 42, l: 11.5}, mid: { h: 210, s: 40, l: 15.5 }, bot: { h: 205, s: 38, l: 20.0 } },
+    { hour: 13.0, top: { h: 216, s: 44, l: 12.0}, mid: { h: 210, s: 42, l: 16.2 }, bot: { h: 202, s: 40, l: 21.0 } },
+    { hour: 17.2, top: { h: 248, s: 38, l: 10.5}, mid: { h: 325, s: 42, l: 14.5 }, bot: { h: 14,  s: 46, l: 19.5 } },
+    { hour: 20.0, top: { h: 232, s: 36, l: 7.0 }, mid: { h: 238, s: 34, l: 10.5 }, bot: { h: 244, s: 32, l: 14.0 } },
+    { hour: 24.0, top: { h: 226, s: 36, l: 5.5 }, mid: { h: 223, s: 33, l: 8.2  }, bot: { h: 220, s: 30, l: 11.0 } },
   ];
 
-  const SUN_BOKEH = [
-    { t: 0.26, rScale: 0.44, rgb: '255, 248, 214', alpha: 0.10, phase: 0.4 },
-    { t: 0.43, rScale: 0.78, rgb: '198, 246, 255', alpha: 0.075, phase: 1.7 },
-    { t: 0.59, rScale: 0.36, rgb: '255, 238, 188', alpha: 0.095, phase: 3.0 },
-    { t: 0.77, rScale: 1.12, rgb: '255, 244, 210', alpha: 0.065, phase: 4.2 },
-    { t: 0.93, rScale: 0.62, rgb: '210, 248, 255', alpha: 0.070, phase: 5.5 },
-  ];
-
-  // 昼間は黒ではなく澄んだ青空〜夕焼け空、夜は深い星空へ自然に遷移する24時間3段空テーブル
-  const WEATHER_BACKDROP_TIMES = [
+  // 背景トーン②：明るい空（昼間は澄んだ青空〜夕焼け空、夜は深い星空へ遷移）
+  const WEATHER_BACKDROP_TIMES_BRIGHT = [
     { hour: 0.0,  top: { h: 228, s: 46, l: 6  }, mid: { h: 224, s: 44, l: 10 }, bot: { h: 218, s: 40, l: 15 } },
     { hour: 4.5,  top: { h: 236, s: 44, l: 14 }, mid: { h: 276, s: 42, l: 24 }, bot: { h: 334, s: 52, l: 36 } },
     { hour: 6.5,  top: { h: 207, s: 78, l: 46 }, mid: { h: 196, s: 82, l: 62 }, bot: { h: 36,  s: 86, l: 78 } },
@@ -1968,7 +2016,9 @@
 
   function getWeatherSkyColors(hour24, weatherType) {
     const h = ((hour24 % 24) + 24) % 24;
-    const { curr, next, localT } = findKeyframePair(WEATHER_BACKDROP_TIMES, h);
+    const isBright = bgTone === 'bright';
+    const table = isBright ? WEATHER_BACKDROP_TIMES_BRIGHT : WEATHER_BACKDROP_TIMES_DARK;
+    const { curr, next, localT } = findKeyframePair(table, h);
     const u = cosInterp(localT);
     const baseTop = {
       h: lerpHueShort(curr.top.h, next.top.h, u),
@@ -1985,6 +2035,43 @@
       s: lerp(curr.bot.s, next.bot.s, u),
       l: lerp(curr.bot.l, next.bot.l, u),
     };
+
+    if (!isBright) {
+      if (weatherType === 'cloudy') {
+        baseTop.s *= 0.45; baseMid.s *= 0.45; baseBot.s *= 0.45;
+        baseTop.l += 1.5;  baseMid.l += 2.0;  baseBot.l += 2.0;
+      } else if (weatherType === 'rain') {
+        baseTop.h = lerpHueShort(baseTop.h, 214, 0.7);
+        baseMid.h = lerpHueShort(baseMid.h, 212, 0.7);
+        baseBot.h = lerpHueShort(baseBot.h, 210, 0.7);
+        baseTop.s *= 0.75; baseMid.s *= 0.75; baseBot.s *= 0.75;
+        baseTop.l = Math.max(5.5, baseTop.l - 1.5);
+        baseMid.l = Math.max(8.0, baseMid.l - 2.0);
+        baseBot.l = Math.max(11.0, baseBot.l - 2.0);
+      } else if (weatherType === 'snow') {
+        baseTop.h = lerpHueShort(baseTop.h, 212, 0.65);
+        baseMid.h = lerpHueShort(baseMid.h, 210, 0.65);
+        baseBot.h = lerpHueShort(baseBot.h, 208, 0.65);
+        baseTop.s *= 0.65; baseMid.s *= 0.65; baseBot.s *= 0.65;
+        baseTop.l += 2.5;  baseMid.l += 3.5;  baseBot.l += 4.0;
+      } else if (weatherType === 'thunder') {
+        baseTop.h = 228; baseMid.h = 225; baseBot.h = 222;
+        baseTop.s = 28;  baseMid.s = 26;  baseBot.s = 24;
+        baseTop.l = 5.5; baseMid.l = 8.0; baseBot.l = 11.0;
+      } else if (weatherType === 'fog') {
+        baseTop.s *= 0.30; baseMid.s *= 0.30; baseBot.s *= 0.30;
+        baseTop.l += 4.0;  baseMid.l += 5.0;  baseBot.l += 6.0;
+      }
+      return {
+        top: hsl2hex(baseTop.h, baseTop.s, baseTop.l),
+        mid: hsl2hex(baseMid.h, baseMid.s, baseMid.l),
+        bottom: hsl2hex(baseBot.h, baseBot.s, baseBot.l),
+        topL: baseTop.l,
+        midL: baseMid.l,
+        botL: baseBot.l,
+        daylight: 0,
+      };
+    }
 
     const rawDay = Math.max(0, Math.min(1, (baseMid.l - 15) / 44));
 
@@ -2075,6 +2162,64 @@
     targetCtx.fill();
   }
 
+  // もみの木と調和するミニマル・フラット幾何学雲（水平底面＋クリーンな重なりドーム）
+  function drawFlatCloud(targetCtx, x, y, w, h, variant = 0) {
+    const baseY = y + h;
+    const rL = h * (variant === 1 ? 0.28 : 0.32);
+    const rR = h * (variant === 1 ? 0.32 : 0.28);
+    const rMain = h * 0.50;
+    const rSub = h * 0.38;
+    const cxL = x + rL;
+    const cxR = x + w - rR;
+    const cxMain = variant === 0
+      ? x + w * 0.44
+      : (variant === 1 ? x + w * 0.56 : x + w * 0.48);
+    const cxSub = variant === 0
+      ? x + w * 0.68
+      : (variant === 1 ? x + w * 0.32 : x + w * 0.70);
+    const baseThick = Math.min(rL, rR);
+
+    targetCtx.beginPath();
+    if (cxR > cxL) {
+      targetCtx.rect(cxL, baseY - baseThick, cxR - cxL, baseThick);
+    }
+    targetCtx.moveTo(cxL + rL, baseY - rL);
+    targetCtx.arc(cxL, baseY - rL, rL, 0, TAU);
+    targetCtx.moveTo(cxR + rR, baseY - rR);
+    targetCtx.arc(cxR, baseY - rR, rR, 0, TAU);
+    targetCtx.moveTo(cxMain + rMain, baseY - rMain);
+    targetCtx.arc(cxMain, baseY - rMain, rMain, 0, TAU);
+    targetCtx.moveTo(cxSub + rSub, baseY - rSub);
+    targetCtx.arc(cxSub, baseY - rSub, rSub, 0, TAU);
+    targetCtx.fill();
+  }
+
+  function getFlatCloudPalette(weatherType, nightGlow, daylight, flashAlpha) {
+    const isBrightDay = bgTone === 'bright' && daylight > 0.01;
+    let backCol, frontCol;
+    if (weatherType === 'thunder') {
+      backCol = isBrightDay ? mixHex('#1a2233', '#2a364d', daylight) : '#182132';
+      frontCol = isBrightDay ? mixHex('#253047', '#3c4c69', daylight) : '#26334a';
+    } else if (weatherType === 'rain') {
+      const darkBack = mixHex('#233247', '#1a2536', nightGlow);
+      const darkFront = mixHex('#344863', '#27364c', nightGlow);
+      backCol = isBrightDay ? mixHex(darkBack, '#485c78', daylight) : darkBack;
+      frontCol = isBrightDay ? mixHex(darkFront, '#6b82a1', daylight) : darkFront;
+    } else {
+      // cloudy: しっかり色が乗ったスタイリッシュなフラット配色
+      const darkBack = mixHex('#2d3e56', '#1e2b3e', nightGlow);
+      const darkFront = mixHex('#4b6280', '#31435c', nightGlow);
+      backCol = isBrightDay ? mixHex(darkBack, '#b6c9e0', daylight) : darkBack;
+      frontCol = isBrightDay ? mixHex(darkFront, '#eef5fc', daylight) : darkFront;
+    }
+    if (flashAlpha > 0.002) {
+      const boost = Math.min(0.45, flashAlpha * 2.5);
+      backCol = mixHex(backCol, '#cdddf5', boost);
+      frontCol = mixHex(frontCol, '#e6f0ff', boost);
+    }
+    return { back: backCol, front: frontCol };
+  }
+
   function drawWeatherBackdrop(rect, geo, colors, weatherType, nowMs, targetCtx = ctx, compact = false) {
     const { x: rx, y: ry, w: rw, h: rh } = rect;
     const tSec = nowMs * 0.001;
@@ -2122,134 +2267,54 @@
           }
         }
       }
-      if (colors.nightGlow < 0.78) {
-        const sunVis = Math.pow(Math.max(0, 1 - colors.nightGlow / 0.78), 0.82);
+      if (colors.nightGlow < 0.72) {
+        // もみの木と同じフラット・ミニマル表現の太陽（くっきりした高彩度ディスク＋静かなフラットリング）
+        const sunVis = Math.pow(Math.max(0, 1 - colors.nightGlow / 0.72), 0.75);
         const dayArc = Math.max(0, Math.min(1, (colors.hour24 - 5.5) / 13.0));
         const elevSin = Math.sin(dayArc * Math.PI);
-        const sunX = rx + rw * lerp(0.84, 0.79, elevSin);
-        const sunY = ry + rh * lerp(0.25, 0.165, elevSin);
+        const sunX = rx + rw * lerp(0.84, 0.80, elevSin);
+        const sunY = ry + rh * lerp(0.245, 0.175, elevSin);
         const sunR = minDim * (compact ? 0.050 : 0.064);
 
-        // 1. 空全体を明るく包む太陽の大気グロウ
-        const washR = minDim * 0.94;
-        const washG = targetCtx.createRadialGradient(sunX, sunY, 0, sunX, sunY, washR);
-        washG.addColorStop(0.00, `rgba(255, 253, 238, ${(0.52 * sunVis).toFixed(3)})`);
-        washG.addColorStop(0.26, `rgba(255, 245, 204, ${(0.28 * sunVis).toFixed(3)})`);
-        washG.addColorStop(0.58, `rgba(255, 238, 178, ${(0.10 * sunVis).toFixed(3)})`);
-        washG.addColorStop(1.00, 'rgba(255, 238, 178, 0)');
-        targetCtx.fillStyle = washG;
-        targetCtx.fillRect(rx, ry, rw, rh);
+        const sunCoreHex = mixHex('#f27b43', '#f7c948', Math.pow(elevSin, 0.65));
+        const sunHaloHex = bgTone === 'bright'
+          ? mixHex('#f6a66e', '#fde89b', elevSin)
+          : sunCoreHex;
+        const haloPulse = 1.42 + 0.03 * Math.sin(tSec * 0.55);
 
-        // 2. 斜めに降り注ぐ柔らかい光の筋（サンビーム）& 光学レンズボケ
         targetCtx.save();
-        targetCtx.globalCompositeOperation = 'screen';
-
-        if (!compact) {
-          const beamLen = Math.hypot(rw, rh) * 0.96;
-          for (let i = 0; i < SUN_BEAMS.length; i++) {
-            const bm = SUN_BEAMS[i];
-            const wave = 0.52 + 0.48 * Math.sin(tSec * bm.speed + bm.phase);
-            const bAlpha = bm.alpha * wave * sunVis;
-            if (bAlpha <= 0.004) continue;
-            const L = beamLen * bm.lenScale;
-            const aMid = bm.angle + Math.sin(tSec * 0.18 + bm.phase) * 0.015;
-            const a1 = aMid - bm.halfSpread;
-            const a2 = aMid + bm.halfSpread;
-            const endX = sunX + Math.cos(aMid) * L;
-            const endY = sunY + Math.sin(aMid) * L;
-
-            const bg = targetCtx.createLinearGradient(sunX, sunY, endX, endY);
-            bg.addColorStop(0.00, `rgba(255, 252, 232, ${(bAlpha * 1.15).toFixed(3)})`);
-            bg.addColorStop(0.38, `rgba(255, 248, 214, ${(bAlpha * 0.65).toFixed(3)})`);
-            bg.addColorStop(0.82, `rgba(255, 244, 196, ${(bAlpha * 0.16).toFixed(3)})`);
-            bg.addColorStop(1.00, 'rgba(255, 244, 196, 0)');
-
-            targetCtx.fillStyle = bg;
-            targetCtx.beginPath();
-            targetCtx.moveTo(sunX, sunY);
-            targetCtx.lineTo(sunX + Math.cos(a1) * L, sunY + Math.sin(a1) * L);
-            targetCtx.lineTo(sunX + Math.cos(a2) * L, sunY + Math.sin(a2) * L);
-            targetCtx.closePath();
-            targetCtx.fill();
-          }
-
-          const axisTargetX = rx + rw * 0.28;
-          const axisTargetY = ry + rh * 0.78;
-          for (let i = 0; i < SUN_BOKEH.length; i++) {
-            const bk = SUN_BOKEH[i];
-            const pulse = 0.65 + 0.35 * Math.sin(tSec * 0.5 + bk.phase);
-            const bx = lerp(sunX, axisTargetX, bk.t) + Math.sin(tSec * 0.3 + bk.phase) * sunR * 0.12;
-            const by = lerp(sunY, axisTargetY, bk.t) + Math.cos(tSec * 0.27 + bk.phase) * sunR * 0.10;
-            const br = sunR * bk.rScale * (0.94 + 0.08 * pulse);
-            const bAlpha = bk.alpha * pulse * sunVis;
-            const bGrad = targetCtx.createRadialGradient(bx, by, br * 0.1, bx, by, br);
-            bGrad.addColorStop(0, `rgba(${bk.rgb}, ${(bAlpha * 0.55).toFixed(3)})`);
-            bGrad.addColorStop(0.75, `rgba(${bk.rgb}, ${bAlpha.toFixed(3)})`);
-            bGrad.addColorStop(1, `rgba(${bk.rgb}, 0)`);
-            targetCtx.fillStyle = bGrad;
-            targetCtx.beginPath();
-            targetCtx.arc(bx, by, br, 0, TAU);
-            targetCtx.fill();
-          }
-        }
-
-        // 3. 太陽の呼吸コロナ・ハローリング・輝く太陽コア
-        const coronaPulse = 1 + 0.08 * Math.sin(tSec * 0.65);
-        fillGaussianRadialGlow(targetCtx, sunX, sunY, sunR * 4.1 * coronaPulse, '255, 238, 176', 0.56 * sunVis);
-        fillGaussianRadialGlow(targetCtx, sunX, sunY, sunR * 2.15 * coronaPulse, '255, 250, 224', 0.82 * sunVis);
-
-        targetCtx.strokeStyle = `rgba(255, 253, 240, ${(0.24 * sunVis).toFixed(3)})`;
-        targetCtx.lineWidth = compact ? 1.0 : 1.6;
+        // 1. 外側のミニマルなフラットハロー円（ぼかしなしのクリーンなグラフィック表現）
+        targetCtx.globalAlpha = (bgTone === 'bright' ? 0.28 : 0.22) * sunVis;
+        targetCtx.fillStyle = sunHaloHex;
         targetCtx.beginPath();
-        targetCtx.arc(sunX, sunY, sunR * (2.35 + 0.14 * Math.sin(tSec * 0.52)), 0, TAU);
-        targetCtx.stroke();
-
-        const coreG = targetCtx.createRadialGradient(sunX, sunY, 0, sunX, sunY, sunR * 1.12);
-        coreG.addColorStop(0.00, `rgba(255, 255, 255, ${(0.98 * sunVis).toFixed(3)})`);
-        coreG.addColorStop(0.56, `rgba(255, 251, 226, ${(0.90 * sunVis).toFixed(3)})`);
-        coreG.addColorStop(0.86, `rgba(255, 242, 188, ${(0.38 * sunVis).toFixed(3)})`);
-        coreG.addColorStop(1.00, 'rgba(255, 238, 175, 0)');
-        targetCtx.fillStyle = coreG;
-        targetCtx.beginPath();
-        targetCtx.arc(sunX, sunY, sunR * 1.12, 0, TAU);
+        targetCtx.arc(sunX, sunY, sunR * haloPulse, 0, TAU);
         targetCtx.fill();
 
-        // 4. 陽だまりを舞う光の粒（背景レイヤー）
-        for (let i = 0; i < SUN_MOTES.length; i += step) {
-          const mt = SUN_MOTES[i];
-          if (mt.isFront) continue;
-          const px = rx + ((mt.nx + Math.sin(tSec * mt.swayFreq + mt.phase) * mt.swayAmp + 1) % 1) * rw;
-          const py = ry + ((mt.ny - tSec * mt.speedY + 100) % 1) * rh;
-          const tw = 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(tSec * mt.twinkleFreq + mt.phase));
-          const mAlpha = mt.alpha * tw * sunVis * (compact ? 0.65 : 1.0);
-          if (mAlpha <= 0.01) continue;
-          const mr = mt.r * (compact ? 0.65 : 1.0);
-          targetCtx.fillStyle = `rgba(255, 252, 230, ${mAlpha.toFixed(3)})`;
-          targetCtx.beginPath();
-          targetCtx.arc(px, py, mr, 0, TAU);
-          targetCtx.fill();
-        }
-
+        // 2. くっきり発色するフラットな太陽コア
+        targetCtx.globalAlpha = 0.98 * sunVis;
+        targetCtx.fillStyle = sunCoreHex;
+        targetCtx.beginPath();
+        targetCtx.arc(sunX, sunY, sunR, 0, TAU);
+        targetCtx.fill();
         targetCtx.restore();
       }
     }
 
     if (weatherType === 'cloudy' || weatherType === 'rain' || weatherType === 'thunder') {
       const cloudStep = compact ? 2 : 1;
-      const cloudBoost = weatherType === 'thunder' ? flashAlpha * 0.7 : 0;
-      const baseAlphaScale = weatherType === 'cloudy' ? 1.0 : 0.72;
-      for (let i = 0; i < CLOUDS.length; i += cloudStep) {
-        const cl = CLOUDS[i];
-        const cw = cl.wNorm * rw;
-        const ch = cl.hNorm * rh;
-        const span = rw + cw;
-        const px = rx - cw + ((cl.nx * span + tSec * cl.speed * rw) % span);
-        const py = ry + cl.ny * rh;
-        const alpha = Math.min(0.32, cl.alpha * baseAlphaScale * (1 + sky.daylight * 0.55) + cloudBoost);
-        targetCtx.fillStyle = weatherType === 'thunder'
-          ? `rgba(148, 168, 198, ${alpha.toFixed(3)})`
-          : `rgba(242, 248, 255, ${alpha.toFixed(3)})`;
-        drawRoundedPill(targetCtx, px, py, cw, ch);
+      const pal = getFlatCloudPalette(weatherType, colors.nightGlow, sky.daylight, flashAlpha);
+      for (let layer = 0; layer <= 1; layer++) {
+        targetCtx.fillStyle = layer === 0 ? pal.back : pal.front;
+        for (let i = 0; i < CLOUDS.length; i += cloudStep) {
+          const cl = CLOUDS[i];
+          if (cl.layer !== layer) continue;
+          const ch = cl.hNorm * minDim;
+          const cw = ch * cl.aspect;
+          const span = rw + cw;
+          const px = rx - cw + ((cl.nx * span + tSec * cl.speed * rw) % span);
+          const py = ry + cl.ny * rh;
+          drawFlatCloud(targetCtx, px, py, cw, ch, cl.variant);
+        }
       }
     }
 
@@ -2359,27 +2424,7 @@
     const tSec = nowMs * 0.001;
     const step = compact ? 3 : 1;
 
-    if (weatherType === 'clear' && colors && colors.nightGlow < 0.72) {
-      const sunVis = Math.max(0, 1 - colors.nightGlow / 0.72);
-      targetCtx.save();
-      targetCtx.globalCompositeOperation = 'screen';
-      for (let i = 0; i < SUN_MOTES.length; i += step) {
-        const mt = SUN_MOTES[i];
-        if (!mt.isFront) continue;
-        const px = rx + ((mt.nx + Math.sin(tSec * mt.swayFreq + mt.phase) * mt.swayAmp + 1) % 1) * rw;
-        const py = ry + ((mt.ny - tSec * mt.speedY + 100) % 1) * rh;
-        const inside = isPointNearTreeCone(px, py, geo);
-        const tw = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(tSec * mt.twinkleFreq + mt.phase));
-        const alpha = (inside ? mt.alpha * 0.35 : mt.alpha * 0.85) * tw * sunVis;
-        if (alpha <= 0.01) continue;
-        const mr = mt.r * (compact ? 0.7 : 1.1);
-        targetCtx.fillStyle = `rgba(255, 253, 236, ${alpha.toFixed(3)})`;
-        targetCtx.beginPath();
-        targetCtx.arc(px, py, mr, 0, TAU);
-        targetCtx.fill();
-      }
-      targetCtx.restore();
-    } else if (weatherType === 'rain' || weatherType === 'thunder') {
+    if (weatherType === 'rain' || weatherType === 'thunder') {
       const slant = 0.21;
       targetCtx.lineCap = 'round';
       targetCtx.lineWidth = compact ? 0.9 : 1.3;
@@ -2656,7 +2701,7 @@
     const geo = buildTreeGeometry(cx, cy, R, treeShape);
     const pixelScale = targetCtx === ctx ? dpr : 1;
 
-    const dayElev = Math.max(0, 1 - colors.nightGlow * 1.45);
+    const dayElev = bgTone === 'bright' ? Math.max(0, 1 - colors.nightGlow * 1.45) : 0;
 
     if (geo.shape === 'star') {
       // 0. 明るい昼間の青空から星シルエットを立体的に浮き立たせるソフト陰影
@@ -3121,8 +3166,11 @@
 
   let lastOuterBodyBg = '';
   function syncOuterBackdrop(hour24, weatherType) {
-    const sky = getWeatherSkyColors(hour24, weatherType);
-    const nextBg = mixHex('#04070f', sky.top, 0.52);
+    let nextBg = '#03050a';
+    if (bgTone === 'bright') {
+      const sky = getWeatherSkyColors(hour24, weatherType);
+      nextBg = mixHex('#04070f', sky.top, 0.52);
+    }
     if (nextBg !== lastOuterBodyBg) {
       lastOuterBodyBg = nextBg;
       document.body.style.backgroundColor = nextBg;
@@ -3302,6 +3350,7 @@
   const mobileCloseBtn = document.getElementById('mobile-close-btn');
   const btnWakeLock    = document.getElementById('btn-wake-lock');
   const btnClockSize   = document.getElementById('btn-clock-size');
+  const btnBgTone      = document.getElementById('btn-bg-tone');
   const btnInfoOverlay = document.getElementById('btn-info-overlay');
   const btnAspectMode  = document.getElementById('btn-aspect-mode');
   const btnSplitGuide  = document.getElementById('btn-split-guide');
@@ -3389,6 +3438,27 @@
       try { localStorage.setItem('treeclock.uiLang', uiLang); } catch (_) {}
       applyUiLanguage();
     });
+  }
+
+  function updateBgToneUI() {
+    if (!btnBgTone) return;
+    const isBright = bgTone === 'bright';
+    if (uiLang === 'ja') {
+      btnBgTone.textContent = isBright ? '☀️ 背景: 明るい空' : '🌌 背景: ダーク';
+    } else {
+      btnBgTone.textContent = isBright ? '☀️ Backdrop: Bright Sky' : '🌌 Backdrop: Dark';
+    }
+    btnBgTone.classList.toggle('theme-active', isBright);
+  }
+
+  if (btnBgTone) {
+    btnBgTone.addEventListener('click', e => {
+      e.stopPropagation();
+      bgTone = bgTone === 'dark' ? 'bright' : 'dark';
+      try { localStorage.setItem('treeclock.bgTone', bgTone); } catch (_) {}
+      updateBgToneUI();
+    });
+    updateBgToneUI();
   }
 
   function updateInfoOverlayUI() {
@@ -3802,6 +3872,7 @@
   const btnBgmToggle  = document.getElementById('btn-bgm-toggle');
   const btnBgmChill   = document.getElementById('btn-bgm-chill');
   const btnBgmBox     = document.getElementById('btn-bgm-box');
+  const btnBgmJingle  = document.getElementById('btn-bgm-jingle');
   const bgmVolSlider  = document.getElementById('bgm-vol-slider');
   const bgmVolVal     = document.getElementById('bgm-vol-val');
   const bgmBpmSlider  = document.getElementById('bgm-bpm-slider');
@@ -3901,9 +3972,9 @@
 
   const bgmState = {
     playing: false,
-    style: 'chillXmas', // 'chillXmas' | 'musicBox'
-    volume: 0.38,       // 0.05 .. 1.0
-    bpm: 92,            // 68 .. 128 (video-trimmer-app の Chillhop 90-100 BPM 帯)
+    style: 'chillXmas', // 'chillXmas' | 'musicBox' | 'jingleBells'
+    volume: 0.6,        // 0.05 .. 1.0
+    bpm: 92,            // 68 .. 144 (ジングルベルモードは軽快に自動アップテンポ)
     ctx: null,
     masterGain: null,
     warmBus: null,
@@ -3918,14 +3989,14 @@
 
   try {
     const savedBgm = JSON.parse(localStorage.getItem('treeclock.bgm') || '{}');
-    if (savedBgm.style === 'chillXmas' || savedBgm.style === 'musicBox') {
+    if (savedBgm.style === 'chillXmas' || savedBgm.style === 'musicBox' || savedBgm.style === 'jingleBells') {
       bgmState.style = savedBgm.style;
     }
     if (typeof savedBgm.volume === 'number' && Number.isFinite(savedBgm.volume)) {
       bgmState.volume = Math.max(0.05, Math.min(1, savedBgm.volume));
     }
     if (typeof savedBgm.bpm === 'number' && Number.isFinite(savedBgm.bpm)) {
-      bgmState.bpm = Math.round(Math.max(68, Math.min(128, savedBgm.bpm)));
+      bgmState.bpm = Math.round(Math.max(68, Math.min(144, savedBgm.bpm)));
     }
   } catch (_) {}
 
@@ -3947,8 +4018,8 @@
   }
 
   function bgmTargetMasterGain() {
-    // 100%でも耳に優しい環境BGMレベル（最大0.36）に抑える
-    return Math.max(0.0001, Math.pow(bgmState.volume, 1.25) * 0.36);
+    // 出口のコンプレッサーで音割れを防ぐため、スライダーにほぼ比例した十分な音量を出す
+    return Math.max(0.0001, bgmState.volume * 1.25);
   }
 
   function initBgmAudio() {
@@ -3986,7 +4057,19 @@
 
     const masterGain = actx.createGain();
     masterGain.gain.value = 0.0001;
-    masterGain.connect(actx.destination);
+    // 音量を上げても音割れしないよう、出口にソフトなコンプレッサー（リミッター）を挿む
+    let outNode = actx.destination;
+    if (typeof actx.createDynamicsCompressor === 'function') {
+      const comp = actx.createDynamicsCompressor();
+      comp.threshold.value = -16;
+      comp.knee.value = 10;
+      comp.ratio.value = 3.5;
+      comp.attack.value = 0.006;
+      comp.release.value = 0.25;
+      comp.connect(actx.destination);
+      outNode = comp;
+    }
+    masterGain.connect(outNode);
 
     const convolver = actx.createConvolver();
     convolver.buffer = irBuf;
@@ -4010,12 +4093,12 @@
     warmFilter.connect(warmRevSend);
     warmRevSend.connect(convolver);
 
-    // Bell bus: Crystal Celesta Christmas motifs & distant sleigh shimmer
+    // Bell bus: Crystal Celesta Christmas motifs, Handbells & Sleigh shimmer
     const bellBus = actx.createGain();
-    bellBus.gain.value = 0.90;
+    bellBus.gain.value = 0.92;
     const bellFilter = actx.createBiquadFilter();
     bellFilter.type = 'lowpass';
-    bellFilter.frequency.value = 6400;
+    bellFilter.frequency.value = 7600;
     bellFilter.Q.value = 0.5;
     bellBus.connect(bellFilter);
 
@@ -4049,10 +4132,45 @@
 
     bgmState.ctx = actx;
     bgmState.masterGain = masterGain;
-    bgmState.warmBus = warmBus;
-    bgmState.bellBus = bellBus;
+    bgmState.warmIn = warmBus;
+    bgmState.bellIn = bellBus;
     bgmState.noiseBuf = noiseBuf;
+    createBgmSession();
     return actx;
+  }
+
+  // 音色ごとの「セッション」バス。切替時は古いセッションをフェードアウトして新しい音色を即座に鳴らす
+  function createBgmSession() {
+    const actx = bgmState.ctx;
+    if (!actx) return;
+    const w = actx.createGain();
+    w.gain.value = 1;
+    w.connect(bgmState.warmIn);
+    const b = actx.createGain();
+    b.gain.value = 1;
+    b.connect(bgmState.bellIn);
+    bgmState.warmBus = w;
+    bgmState.bellBus = b;
+  }
+
+  function crossfadeBgmSession() {
+    const actx = bgmState.ctx;
+    if (!actx) return;
+    const now = actx.currentTime;
+    const oldBuses = [bgmState.warmBus, bgmState.bellBus];
+    oldBuses.forEach(g => {
+      if (!g) return;
+      g.gain.cancelScheduledValues(now);
+      g.gain.setValueAtTime(1, now);
+      g.gain.linearRampToValueAtTime(0.0001, now + 0.45);
+    });
+    setTimeout(() => {
+      oldBuses.forEach(g => { try { if (g) g.disconnect(); } catch (_) {} });
+    }, 800);
+    createBgmSession();
+    bgmState.barIndex = 0;
+    bgmState.nextBarTime = now + 0.12;
+    pumpBgmScheduler();
   }
 
   function connectWithPan(actx, srcNode, destNode, panVal) {
@@ -4276,24 +4394,464 @@
     }
   }
 
+  // 「シャン・シャン・シャン」というスレイベル（鈴の束）の1振り分
+  function scheduleSleighShake(actx, time, velocity = 0.62, longTail = false, panVal = -0.22) {
+    const dest = bgmState.bellBus;
+    if (!dest || !bgmState.noiseBuf) return;
+
+    // 1. メインの鈴束シェイク空気感（手首で振る柔らかい立ち上がり）
+    const mainDur = longTail ? 0.25 : 0.165;
+    const src1 = actx.createBufferSource();
+    src1.buffer = bgmState.noiseBuf;
+    const off1 = Math.abs(Math.sin(time * 19.7)) * 0.9;
+
+    const bp1 = actx.createBiquadFilter();
+    bp1.type = 'bandpass';
+    bp1.frequency.value = 5900;
+    bp1.Q.value = 2.7;
+
+    const env1 = actx.createGain();
+    const peak1 = 0.056 * velocity;
+    env1.gain.setValueAtTime(0.0001, time);
+    env1.gain.linearRampToValueAtTime(peak1, time + 0.014);
+    env1.gain.exponentialRampToValueAtTime(peak1 * 0.35, time + mainDur * 0.45);
+    env1.gain.exponentialRampToValueAtTime(0.0001, time + mainDur);
+
+    src1.connect(bp1);
+    bp1.connect(env1);
+    connectWithPan(actx, env1, dest, panVal);
+    src1.start(time, off1, mainDur + 0.03);
+
+    // 2. 鈴内部の玉が跳ねる微細なセカンダリ反射（リアルな「シャン」の質感）
+    const bounceTime = time + 0.036;
+    const bounceDur = longTail ? 0.14 : 0.095;
+    const src2 = actx.createBufferSource();
+    src2.buffer = bgmState.noiseBuf;
+    const bp2 = actx.createBiquadFilter();
+    bp2.type = 'bandpass';
+    bp2.frequency.value = 7300;
+    bp2.Q.value = 3.2;
+    const env2 = actx.createGain();
+    env2.gain.setValueAtTime(0.0001, bounceTime);
+    env2.gain.linearRampToValueAtTime(peak1 * 0.38, bounceTime + 0.008);
+    env2.gain.exponentialRampToValueAtTime(0.0001, bounceTime + bounceDur);
+    src2.connect(bp2);
+    bp2.connect(env2);
+    connectWithPan(actx, env2, dest, panVal + 0.08);
+    src2.start(bounceTime, (off1 + 0.37) % 1.2, bounceDur + 0.02);
+
+    // 3. 複数の小さな銀鈴が共鳴する高域インハーモニック倍音クラスター
+    const jingleFreqs = [2637.0, 3349.0, 4186.0, 5480.0];
+    const ringDur = longTail ? 0.24 : 0.15;
+    for (let i = 0; i < jingleFreqs.length; i++) {
+      const tJ = time + i * 0.003;
+      const jOsc = actx.createOscillator();
+      jOsc.type = 'sine';
+      jOsc.frequency.setValueAtTime(jingleFreqs[i], tJ);
+      const jEnv = actx.createGain();
+      jEnv.gain.setValueAtTime(0.0001, tJ);
+      jEnv.gain.linearRampToValueAtTime(0.0135 * velocity, tJ + 0.006);
+      jEnv.gain.exponentialRampToValueAtTime(0.0001, tJ + ringDur);
+      jOsc.connect(jEnv);
+      connectWithPan(actx, jEnv, dest, panVal + (i - 1.5) * 0.06);
+      jOsc.start(tJ);
+      jOsc.stop(tJ + ringDur + 0.02);
+    }
+  }
+
+  // 温かく澄んだ余韻を持つイングリッシュ・ハンドベル音源（基音＋微細な唸り＋3倍音ブロンズ共鳴）
+  function scheduleHandbellNote(actx, startTime, noteStr, duration, velocity = 0.58, panVal = 0.20) {
+    const dest = bgmState.bellBus;
+    if (!dest) return;
+    const freq = noteToFreq(noteStr);
+    const peak = 0.084 * velocity;
+    const ringDur = Math.max(0.45, duration);
+
+    const env = actx.createGain();
+    env.gain.setValueAtTime(0.0001, startTime);
+    env.gain.linearRampToValueAtTime(peak, startTime + 0.016);
+    env.gain.exponentialRampToValueAtTime(peak * 0.46, startTime + ringDur * 0.45);
+    env.gain.exponentialRampToValueAtTime(0.0001, startTime + ringDur + 0.42);
+    connectWithPan(actx, env, dest, panVal);
+
+    // 基音 + わずかにデチューンしたペア正弦波でハンドベル特有の柔らかい揺らぎを再現
+    const oscMain = actx.createOscillator();
+    oscMain.type = 'sine';
+    oscMain.frequency.setValueAtTime(freq, startTime);
+    oscMain.connect(env);
+    oscMain.start(startTime);
+    oscMain.stop(startTime + ringDur + 0.45);
+
+    const oscBeat = actx.createOscillator();
+    oscBeat.type = 'sine';
+    oscBeat.frequency.setValueAtTime(freq + 1.45, startTime);
+    const gBeat = actx.createGain();
+    gBeat.gain.value = 0.36;
+    oscBeat.connect(gBeat);
+    gBeat.connect(env);
+    oscBeat.start(startTime);
+    oscBeat.stop(startTime + ringDur + 0.45);
+
+    // オクターブ倍音（柔らかく厚みを与える）
+    const oscOct = actx.createOscillator();
+    oscOct.type = 'sine';
+    oscOct.frequency.setValueAtTime(freq * 2.0, startTime);
+    const gOct = actx.createGain();
+    gOct.gain.value = 0.15;
+    oscOct.connect(gOct);
+    gOct.connect(env);
+    oscOct.start(startTime);
+    oscOct.stop(startTime + ringDur + 0.45);
+
+    // ハンドベル特有の12度（3倍音）ブロンズ倍音ブルーム
+    const twelfthOsc = actx.createOscillator();
+    twelfthOsc.type = 'sine';
+    twelfthOsc.frequency.setValueAtTime(freq * 3.0, startTime);
+    const twelfthEnv = actx.createGain();
+    twelfthEnv.gain.setValueAtTime(0.0001, startTime);
+    twelfthEnv.gain.linearRampToValueAtTime(peak * 0.26, startTime + 0.009);
+    twelfthEnv.gain.exponentialRampToValueAtTime(0.0001, startTime + Math.min(0.52, ringDur * 0.7));
+    twelfthOsc.connect(twelfthEnv);
+    connectWithPan(actx, twelfthEnv, dest, panVal);
+    twelfthOsc.start(startTime);
+    twelfthOsc.stop(startTime + Math.min(0.55, ringDur * 0.75));
+  }
+
+  // フレーズの節目に「たまに」そっと入る『シャン・シャン・シャン〜』（スレイベル＋ハンドベル和音）
+  const HANDBELL_TURNAROUNDS = {
+    0:  { n1: 'C5', n2: 'E5', chord3: ['A4', 'G5'] }, // 初回起動時のウェルカムベル (Fmaj9)
+    3:  { n1: 'G4', n2: 'C5', chord3: ['E5', 'G5'] }, // 4小節目末 (Cmaj9)
+    11: { n1: 'E5', n2: 'G5', chord3: ['C5', 'A5'] }, // 12小節目末 (Am7)
+    15: { n1: 'G4', n2: 'D5', chord3: ['E5', 'G5'] }, // 16小節目末 (Csus2)
+  };
+
+  function scheduleShanShanHandbellPhrase(actx, barStart, beatSec, barInCycle, isMusicBox) {
+    const cfg = HANDBELL_TURNAROUNDS[barInCycle];
+    if (!cfg) return;
+    const baseVel = isMusicBox ? 0.56 : 0.64;
+    const beatOffsets = [2.0, 2.5, 3.0]; // ♪ シャン ・ ♪ シャン ・ ♩ シャーン〜
+
+    for (let k = 0; k < 3; k++) {
+      const t = barStart + beatOffsets[k] * beatSec;
+      const isLast = (k === 2);
+      const shakeVel = baseVel * (k === 0 ? 0.88 : k === 1 ? 0.94 : 1.08);
+      scheduleSleighShake(actx, t, shakeVel, isLast, -0.22 + k * 0.05);
+    }
+
+    // スレイベルの「シャン・シャン・シャン」に寄り添うハンドベルの柔らかい3連チャイム
+    const hbVel = baseVel * 0.86;
+    scheduleHandbellNote(actx, barStart + 2.0 * beatSec, cfg.n1, beatSec * 0.55, hbVel * 0.78, 0.16);
+    scheduleHandbellNote(actx, barStart + 2.5 * beatSec, cfg.n2, beatSec * 0.55, hbVel * 0.84, 0.22);
+    for (let j = 0; j < cfg.chord3.length; j++) {
+      scheduleHandbellNote(
+        actx,
+        barStart + 3.0 * beatSec + j * 0.018,
+        cfg.chord3[j],
+        beatSec * 1.95,
+        hbVel * (j === 0 ? 0.82 : 0.94),
+        j === 0 ? 0.12 : 0.28
+      );
+    }
+  }
+
+  // オルゴールの打音（瞬間的な立ち上がり＋金属歯特有の非整数倍音＋長めの自然減衰）
+  function scheduleMusicBoxNote(actx, t, noteStr, velocity = 0.6, panVal = 0) {
+    const dest = bgmState.bellBus;
+    if (!dest) return;
+    const freq = noteToFreq(noteStr);
+    const peak = 0.075 * velocity;
+    const dur = 1.15;
+
+    const env = actx.createGain();
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.linearRampToValueAtTime(peak, t + 0.003);
+    env.gain.exponentialRampToValueAtTime(peak * 0.3, t + 0.35);
+    env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    connectWithPan(actx, env, dest, panVal);
+
+    const osc = actx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, t);
+    osc.connect(env);
+    osc.start(t);
+    osc.stop(t + dur + 0.03);
+
+    // 金属の歯（コーム）らしいキラッとした非整数倍音
+    const tine = actx.createOscillator();
+    tine.type = 'sine';
+    tine.frequency.setValueAtTime(freq * 5.4, t);
+    const tineEnv = actx.createGain();
+    tineEnv.gain.setValueAtTime(0.0001, t);
+    tineEnv.gain.linearRampToValueAtTime(peak * 0.22, t + 0.002);
+    tineEnv.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+    tine.connect(tineEnv);
+    connectWithPan(actx, tineEnv, dest, panVal);
+    tine.start(t);
+    tine.stop(t + 0.11);
+  }
+
+  function octaveUp(noteStr, n = 1) {
+    return String(noteStr).replace(/(-?\d+)$/, d => String(Number(d) + n));
+  }
+
+  // オルゴールモードの主役：和音を一粒ずつ転がす 8分音符アルペジオ
+  function scheduleMusicBoxArpeggio(actx, barStart, beatSec, chord, hasMotif) {
+    const tones = chord.notes.slice(1, 5).map(n => octaveUp(n, 1));
+    if (!tones.length) return;
+    const pattern = [0, 1, 2, 3, 2, 3, 1, 2];
+    const baseVel = hasMotif ? 0.42 : 0.6;
+    for (let k = 0; k < pattern.length; k++) {
+      const note = tones[pattern[k] % tones.length];
+      const vel = baseVel * (k === 0 ? 1.15 : (k % 2 === 0 ? 0.95 : 0.8));
+      const pan = (k % 2 === 0 ? -0.18 : 0.18);
+      scheduleMusicBoxNote(actx, barStart + k * (beatSec / 2), note, vel, pan);
+    }
+  }
+
+  // ジングルベル・リズムモード用：軽快なピチカート／ウォーキングベース
+  function schedulePizzBass(actx, startTime, noteStr, duration, velocity = 0.62) {
+    const dest = bgmState.warmBus;
+    if (!dest) return;
+    const freq = noteToFreq(noteStr);
+    const peak = 0.145 * velocity;
+    const dur = Math.max(0.16, duration);
+
+    const env = actx.createGain();
+    env.gain.setValueAtTime(0.0001, startTime);
+    env.gain.linearRampToValueAtTime(peak, startTime + 0.010);
+    env.gain.exponentialRampToValueAtTime(peak * 0.35, startTime + dur * 0.45);
+    env.gain.exponentialRampToValueAtTime(0.0001, startTime + dur);
+
+    const lp = actx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(620, startTime);
+    lp.frequency.exponentialRampToValueAtTime(220, startTime + dur);
+    env.connect(lp);
+    lp.connect(dest);
+
+    const osc1 = actx.createOscillator();
+    osc1.type = 'sine';
+    osc1.frequency.setValueAtTime(freq, startTime);
+    osc1.connect(env);
+    osc1.start(startTime);
+    osc1.stop(startTime + dur + 0.03);
+
+    const osc2 = actx.createOscillator();
+    osc2.type = 'triangle';
+    osc2.frequency.setValueAtTime(freq * 2, startTime);
+    const g2 = actx.createGain();
+    g2.gain.value = 0.28;
+    osc2.connect(g2);
+    g2.connect(env);
+    osc2.start(startTime);
+    osc2.stop(startTime + dur + 0.03);
+  }
+
+  // ジングルベル・リズムモード用：歯切れのよいスタッカート・コンピング和音
+  function scheduleStaccatoComp(actx, startTime, notes, duration, velocity = 0.56) {
+    const dest = bgmState.warmBus;
+    if (!dest || !notes || !notes.length) return;
+    const perNotePeak = (0.115 / Math.sqrt(notes.length)) * velocity;
+    const dur = Math.max(0.12, duration);
+
+    for (let i = 0; i < notes.length; i++) {
+      const freq = noteToFreq(notes[i]);
+      const t0 = startTime + i * 0.007;
+      const env = actx.createGain();
+      env.gain.setValueAtTime(0.0001, t0);
+      env.gain.linearRampToValueAtTime(perNotePeak, t0 + 0.009);
+      env.gain.exponentialRampToValueAtTime(perNotePeak * 0.25, t0 + dur * 0.55);
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      connectWithPan(actx, env, dest, (i % 2 === 0 ? -0.22 : 0.22));
+
+      const osc = actx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t0);
+      osc.connect(env);
+      osc.start(t0);
+      osc.stop(t0 + dur + 0.03);
+
+      const tine = actx.createOscillator();
+      tine.type = 'sine';
+      tine.frequency.setValueAtTime(freq * 2, t0);
+      const g2 = actx.createGain();
+      g2.gain.value = 0.32;
+      tine.connect(g2);
+      g2.connect(env);
+      tine.start(t0);
+      tine.stop(t0 + dur + 0.03);
+    }
+  }
+
+  // ジングルベル・リズムモード用：軽快なリムクリック＋タイトブラシ（2・4拍目の跳ね感）
+  function scheduleWoodRim(actx, time, velocity = 0.52) {
+    const dest = bgmState.warmBus;
+    if (!dest) return;
+    // 短いウッドリムトーン
+    const osc = actx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(920, time);
+    osc.frequency.exponentialRampToValueAtTime(410, time + 0.028);
+    const env = actx.createGain();
+    env.gain.setValueAtTime(0.0001, time);
+    env.gain.linearRampToValueAtTime(0.055 * velocity, time + 0.003);
+    env.gain.exponentialRampToValueAtTime(0.0001, time + 0.042);
+    osc.connect(env);
+    connectWithPan(actx, env, dest, 0.16);
+    osc.start(time);
+    osc.stop(time + 0.05);
+
+    // ブラシスネアの軽やかなアタック
+    if (bgmState.noiseBuf) {
+      const src = actx.createBufferSource();
+      src.buffer = bgmState.noiseBuf;
+      const bp = actx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 2900;
+      bp.Q.value = 1.6;
+      const nEnv = actx.createGain();
+      nEnv.gain.setValueAtTime(0.0001, time);
+      nEnv.gain.linearRampToValueAtTime(0.032 * velocity, time + 0.004);
+      nEnv.gain.exponentialRampToValueAtTime(0.0001, time + 0.075);
+      src.connect(bp);
+      bp.connect(nEnv);
+      connectWithPan(actx, nEnv, dest, 0.18);
+      src.start(time, Math.abs(Math.sin(time * 23.1)) * 0.9, 0.09);
+    }
+  }
+
+  // ジングルベル・リズム用 16小節データ（Key of C Major・パブリックドメイン）
+  // 偶数サイクル：サビ×2（即座にジングルベルと分かる構成） / 奇数サイクル：Aメロ(Dashing through the snow)＋サビ
+  const JINGLE_CHORUS_A = [
+    { notes: ['E3','G3','B3','D4'], walk: ['C2','E2','G2','A2'], mel: [[0,'E5',0.82],[1,'E5',0.82],[2,'E5',1.65]] },
+    { notes: ['E3','G3','B3','D4'], walk: ['C2','G2','E2','G2'], mel: [[0,'E5',0.82],[1,'E5',0.82],[2,'E5',1.65]] },
+    { notes: ['E3','G3','C4','E4'], walk: ['C2','E2','G2','B2'], mel: [[0,'E5',0.85],[1,'G5',0.85],[2,'C5',1.35],[3.5,'D5',0.48]] },
+    { notes: ['E3','G3','B3','D4'], walk: ['C2','G2','E2','C2'], mel: [[0,'E5',2.6]], fill: { n1:'G4', n2:'C5', chord3:['E5','G5'] } },
+    { notes: ['F3','A3','C4','E4'], walk: ['F2','A2','C3','A2'], mel: [[0,'F5',0.82],[1,'F5',0.82],[2,'F5',1.35],[3.5,'F5',0.48]] },
+    { notes: ['E3','G3','C4','E4'], walk: ['E2','G2','C3','G2'], mel: [[0,'F5',0.82],[1,'E5',0.82],[2,'E5',0.82],[3,'E5',0.46],[3.5,'E5',0.46]] },
+    { notes: ['D3','F#3','A3','C4'],walk: ['D2','F#2','A2','C3'],mel: [[0,'E5',0.85],[1,'D5',0.85],[2,'D5',0.85],[3,'E5',0.85]] },
+    { notes: ['G3','B3','D4','F4'], walk: ['G2','B2','D3','G2'], mel: [[0,'D5',1.65],[2,'G5',1.65]], fill: { n1:'D5', n2:'F5', chord3:['G5','B5'] } },
+  ];
+
+  const JINGLE_CHORUS_B = [
+    { notes: ['E3','G3','B3','D4'], walk: ['C2','E2','G2','A2'], mel: [[0,'E5',0.82],[1,'E5',0.82],[2,'E5',1.65]] },
+    { notes: ['E3','G3','B3','D4'], walk: ['C2','G2','E2','G2'], mel: [[0,'E5',0.82],[1,'E5',0.82],[2,'E5',1.65]] },
+    { notes: ['E3','G3','A3','C4'], walk: ['C2','E2','G2','B2'], mel: [[0,'E5',0.85],[1,'G5',0.85],[2,'C5',1.35],[3.5,'D5',0.48]] },
+    { notes: ['E3','G3','B3','E4'], walk: ['C2','G2','E2','C2'], mel: [[0,'E5',2.6]], fill: { n1:'G4', n2:'C5', chord3:['E5','G5'] } },
+    { notes: ['F3','A3','C4','E4'], walk: ['F2','A2','C3','A2'], mel: [[0,'F5',0.82],[1,'F5',0.82],[2,'F5',1.35],[3.5,'F5',0.48]] },
+    { notes: ['E3','G3','C4','E4'], walk: ['E2','G2','C3','G2'], mel: [[0,'F5',0.82],[1,'E5',0.82],[2,'E5',0.82],[3,'E5',0.46],[3.5,'E5',0.46]] },
+    { notes: ['G3','B3','D4','F4'], walk: ['G2','B2','D3','F2'], mel: [[0,'G5',0.85],[1,'G5',0.85],[2,'F5',0.85],[3,'D5',0.85]] },
+    { notes: ['E3','G3','B3','D4'], walk: ['C2','G2','E2','G2'], mel: [[0,'C5',2.8]], fill: { n1:'G4', n2:'C5', chord3:['E5','G5'] } },
+  ];
+
+  const JINGLE_VERSE_A = [
+    { notes: ['E3','G3','B3','D4'], walk: ['C2','E2','G2','E2'], mel: [[0,'G4',0.85],[1,'E5',0.85],[2,'D5',0.85],[3,'C5',0.85]] },
+    { notes: ['E3','G3','B3','D4'], walk: ['C2','G2','E2','G2'], mel: [[0,'G4',2.55],[3,'G4',0.46],[3.5,'G4',0.46]] },
+    { notes: ['E3','G3','C4','E4'], walk: ['C2','E2','G2','B2'], mel: [[0,'G4',0.85],[1,'E5',0.85],[2,'D5',0.85],[3,'C5',0.85]] },
+    { notes: ['F3','A3','C4','E4'], walk: ['F2','A2','C3','A2'], mel: [[0,'A4',2.6]], fill: { n1:'A4', n2:'C5', chord3:['F5','A5'] } },
+    { notes: ['D3','F3','A3','C4'], walk: ['D2','F2','A2','C3'], mel: [[0,'A4',0.85],[1,'F5',0.85],[2,'E5',0.85],[3,'D5',0.85]] },
+    { notes: ['G3','B3','D4','F4'], walk: ['G2','B2','D3','B2'], mel: [[0,'B4',2.6]] },
+    { notes: ['G3','B3','D4','F4'], walk: ['G2','D2','F2','B2'], mel: [[0,'G5',0.85],[1,'G5',0.85],[2,'F5',0.85],[3,'D5',0.85]] },
+    { notes: ['E3','G3','B3','D4'], walk: ['C2','E2','G2','G2'], mel: [[0,'E5',2.3]], fill: { n1:'D5', n2:'G5', chord3:['B4','G5'] } },
+  ];
+
+  function scheduleJingleBellsBar(actx, barStart, beatSec, barInCycle, cycleIdx) {
+    const barData = barInCycle < 8
+      ? (cycleIdx % 2 === 1 ? JINGLE_VERSE_A[barInCycle] : JINGLE_CHORUS_A[barInCycle])
+      : JINGLE_CHORUS_B[barInCycle - 8];
+    const swing = 0.055 * beatSec; // 心地よい軽快スウィング感
+    const offBeat = b => barStart + b * beatSec + ((Math.round(b * 2) % 2 === 1) ? swing : 0);
+
+    // 1. 跳ねるウォーキングベース（4分音符ごと＋軽い付点跳ね）
+    for (let b = 0; b < 4; b++) {
+      const note = barData.walk[b % barData.walk.length];
+      schedulePizzBass(actx, barStart + b * beatSec, note, beatSec * 0.72, b === 0 || b === 2 ? 0.68 : 0.54);
+    }
+
+    // 2. リズミカルなスタッカート和音コンピング（表拍＋シンコペーション裏拍）
+    scheduleStaccatoComp(actx, barStart, barData.notes, beatSec * 0.44, 0.54);
+    scheduleStaccatoComp(actx, offBeat(1.5), barData.notes, beatSec * 0.34, 0.44);
+    scheduleStaccatoComp(actx, offBeat(2.5), barData.notes, beatSec * 0.36, 0.48);
+    if (barInCycle % 2 === 1) {
+      scheduleStaccatoComp(actx, barStart + 3.0 * beatSec, barData.notes, beatSec * 0.30, 0.38);
+    }
+
+    // 3. グルーヴパーカッション：軽快キック(1・3拍)＋ウッドリム/ブラシ(2・4拍)＋連続スレイベル
+    scheduleSoftKick(actx, barStart, 0.64);
+    scheduleSoftKick(actx, barStart + 2.0 * beatSec, 0.56);
+    if (barInCycle % 2 === 0) {
+      scheduleSoftKick(actx, offBeat(2.5), 0.34);
+    }
+    scheduleWoodRim(actx, barStart + 1.0 * beatSec, 0.58);
+    scheduleWoodRim(actx, barStart + 3.0 * beatSec, 0.62);
+
+    // そりの鈴（スレイベル）で8分スウィングの軽快な「シャン・チ・シャン・チ」刻み
+    for (let k = 0; k < 8; k++) {
+      const isDown = (k % 2 === 0);
+      const t = offBeat(k * 0.5);
+      if (isDown) {
+        scheduleBrushAndSleigh(actx, t, true, k === 0 || k === 4 ? 0.85 : 0.68);
+      } else {
+        scheduleBrushAndSleigh(actx, t, true, 0.42);
+      }
+    }
+
+    // 4. 節目の「シャン・シャン・シャン〜」ハンドベル＆スレイベル・ターンアラウンド
+    if (barData.fill) {
+      const f = barData.fill;
+      const offs = [2.0, 2.5, 3.0];
+      for (let k = 0; k < 3; k++) {
+        const t = offBeat(offs[k]);
+        scheduleSleighShake(actx, t, 0.66 * (k === 2 ? 1.1 : 0.9), k === 2, -0.24 + k * 0.06);
+      }
+      scheduleHandbellNote(actx, barStart + 2.0 * beatSec, f.n1, beatSec * 0.52, 0.56, 0.16);
+      scheduleHandbellNote(actx, offBeat(2.5), f.n2, beatSec * 0.52, 0.60, 0.22);
+      for (let j = 0; j < f.chord3.length; j++) {
+        scheduleHandbellNote(actx, barStart + 3.0 * beatSec + j * 0.014, f.chord3[j], beatSec * 1.4, 0.62, j === 0 ? 0.12 : 0.28);
+      }
+    }
+
+    // 5. ジングルベル主旋律（澄んだクリスタルベル＋軽やかなオルゴール倍音の重なり）
+    const mel = barData.mel || [];
+    for (let i = 0; i < mel.length; i++) {
+      const [bOff, noteStr, durBeats] = mel[i];
+      const t = offBeat(bOff);
+      const pan = (i % 2 === 0 ? 0.14 : -0.14);
+      scheduleCrystalBell(actx, t, noteStr, durBeats * beatSec, 0.78, pan);
+      scheduleMusicBoxNote(actx, t, noteStr, 0.34, -pan * 0.6);
+    }
+
+    return beatSec * 4;
+  }
+
+  function getEffectiveBgmBpm() {
+    const baseBpm = Math.max(68, Math.min(144, bgmState.bpm || 92));
+    if (bgmState.style === 'musicBox') return Math.max(62, Math.round(baseBpm * 0.90));
+    if (bgmState.style === 'jingleBells') return Math.min(144, Math.round(baseBpm * 1.24));
+    return baseBpm;
+  }
+
   function scheduleBgmBar(actx, barStart, absBarIndex) {
     const isMusicBox = bgmState.style === 'musicBox';
-    const baseBpm = Math.max(68, Math.min(128, bgmState.bpm || 92));
-    const bpm = isMusicBox ? Math.max(62, Math.round(baseBpm * 0.90)) : baseBpm;
+    const isJingle = bgmState.style === 'jingleBells';
+    const bpm = getEffectiveBgmBpm();
     const beatSec = 60 / bpm;
     const barSec = beatSec * 4;
     const barInCycle = absBarIndex % 16;
     const cycleIdx = Math.floor(absBarIndex / 16);
+
+    if (isJingle) {
+      return scheduleJingleBellsBar(actx, barStart, beatSec, barInCycle, cycleIdx);
+    }
+
     const chord = BGM_CHORDS_16[barInCycle];
 
-    // 1. 温かい Rhodes 和音（オルゴールモードではさらに優しく控えめに）
-    scheduleRhodesChord(
-      actx,
-      barStart,
-      chord.notes,
-      barSec * 0.96,
-      isMusicBox ? 0.42 : 0.62
-    );
+    // 1. チルモード：温かい Rhodes 和音 / オルゴールモード：和音を転がすオルゴールアルペジオ（Rhodesなし）
+    if (isMusicBox) {
+      scheduleMusicBoxArpeggio(actx, barStart, beatSec, chord, Boolean(XMAS_BELL_MOTIFS[barInCycle]));
+    } else {
+      scheduleRhodesChord(actx, barStart, chord.notes, barSec * 0.96, 0.62);
+    }
 
     // 2. 空間を包むウォームパッド（後半セクションまたはオルゴールモードで静かに呼吸）
     if (isMusicBox || barInCycle >= 4) {
@@ -4323,7 +4881,17 @@
       scheduleBrushAndSleigh(actx, barStart + beatSec * 0.5, true, 0.38);
     }
 
-    // 4. クリスマスモチーフの Crystal Celesta / Music Box
+    // 4. フレーズの区切り（約10〜20秒に1回）に「たまに」入る『シャン・シャン・シャン〜』（スレイベル＋ハンドベル）
+    const playShanShan =
+      (absBarIndex === 0) ||
+      (barInCycle === 3) ||
+      (barInCycle === 11 && cycleIdx % 2 === 0) ||
+      (barInCycle === 15);
+    if (playShanShan) {
+      scheduleShanShanHandbellPhrase(actx, barStart, beatSec, barInCycle, isMusicBox);
+    }
+
+    // 5. クリスマスモチーフの Crystal Celesta / Music Box
     const motif = XMAS_BELL_MOTIFS[barInCycle];
     const skipCarolVar = (barInCycle === 7 && cycleIdx % 2 === 1);
     if (motif && !skipCarolVar) {
@@ -4339,13 +4907,12 @@
           pan
         );
       }
-    } else if (barInCycle === 0 || barInCycle === 4 || barInCycle === 8 || barInCycle === 15) {
-      // メロディ休符の小節では、コード最高音の1オクターブ上を雪の結晶のように1音だけ淡く鳴らす
+    } else if (!playShanShan && (barInCycle === 0 || barInCycle === 4 || barInCycle === 8)) {
+      // メロディもシャンシャンも無い余白小節では、雪の結晶のように1音だけ淡く鳴らす
       const topNote = chord.notes[chord.notes.length - 1].replace(/(\d+)$/, (_, d) => String(Math.min(6, Number(d) + 1)));
-      const beatPos = (barInCycle === 15) ? 1.5 : 2.5;
       scheduleCrystalBell(
         actx,
-        barStart + beatPos * beatSec,
+        barStart + 2.5 * beatSec,
         topNote,
         beatSec * 1.8,
         isMusicBox ? 0.40 : 0.30,
@@ -4378,6 +4945,7 @@
     const now = actx.currentTime;
     if (!bgmState.playing) {
       bgmState.playing = true;
+      bgmState.barIndex = 0;
       bgmState.nextBarTime = now + 0.08;
     }
 
@@ -4426,9 +4994,17 @@
   }
 
   function setBgmStyle(nextStyle) {
-    if (nextStyle !== 'chillXmas' && nextStyle !== 'musicBox') return;
+    if (nextStyle !== 'chillXmas' && nextStyle !== 'musicBox' && nextStyle !== 'jingleBells') return;
+    const changed = bgmState.style !== nextStyle;
     bgmState.style = nextStyle;
     saveBgmPrefs();
+    if (!bgmState.playing) {
+      // 停止中に音色を選んだら、その音色でそのまま再生を始める
+      startBgm();
+    } else if (changed) {
+      // 再生中は次の小節を待たず、古い音色をフェードアウトして新しい音色へ即座に切替
+      crossfadeBgmSession();
+    }
     updateBgmUI();
   }
 
@@ -4453,6 +5029,10 @@
       btnBgmBox.textContent = uiLang === 'ja' ? '❄️ オルゴール & パッド' : '❄️ Music Box & Pad';
       btnBgmBox.classList.toggle('theme-active', bgmState.style === 'musicBox');
     }
+    if (btnBgmJingle) {
+      btnBgmJingle.textContent = uiLang === 'ja' ? '🔔 ジングルベル・リズム' : '🔔 Jingle Bells Rhythm';
+      btnBgmJingle.classList.toggle('theme-active', bgmState.style === 'jingleBells');
+    }
     setElText('grp-bgm', uiLang === 'ja' ? 'アンビエントBGM（クリスマス・チル）' : 'Ambient BGM (Christmas Chill)');
     setElText('bgm-vol-label', uiLang === 'ja' ? '🔉 音量' : '🔉 Vol');
     setElText('bgm-bpm-label', uiLang === 'ja' ? '⏱️ テンポ' : '⏱️ BPM');
@@ -4460,10 +5040,7 @@
       bgmVolVal.textContent = `${Math.round(bgmState.volume * 100)}%`;
     }
     if (bgmBpmVal) {
-      const effectiveBpm = bgmState.style === 'musicBox'
-        ? Math.max(62, Math.round(bgmState.bpm * 0.90))
-        : bgmState.bpm;
-      bgmBpmVal.textContent = `${effectiveBpm} BPM`;
+      bgmBpmVal.textContent = `${getEffectiveBgmBpm()} BPM`;
     }
   }
 
@@ -4491,11 +5068,17 @@
       setBgmStyle('musicBox');
     });
   }
+  if (btnBgmJingle) {
+    btnBgmJingle.addEventListener('click', e => {
+      e.stopPropagation();
+      setBgmStyle('jingleBells');
+    });
+  }
   if (bgmVolSlider) {
     bgmVolSlider.addEventListener('click', e => e.stopPropagation());
     bgmVolSlider.addEventListener('input', e => {
       e.stopPropagation();
-      const v = Math.max(5, Math.min(100, Number(bgmVolSlider.value) || 38)) / 100;
+      const v = Math.max(5, Math.min(100, Number(bgmVolSlider.value) || 60)) / 100;
       bgmState.volume = v;
       saveBgmPrefs();
       if (bgmState.playing && bgmState.ctx && bgmState.masterGain) {
@@ -4510,7 +5093,7 @@
     bgmBpmSlider.addEventListener('click', e => e.stopPropagation());
     bgmBpmSlider.addEventListener('input', e => {
       e.stopPropagation();
-      bgmState.bpm = Math.round(Math.max(68, Math.min(128, Number(bgmBpmSlider.value) || 92)));
+      bgmState.bpm = Math.round(Math.max(68, Math.min(144, Number(bgmBpmSlider.value) || 92)));
       saveBgmPrefs();
       updateBgmUI();
     });
@@ -4695,6 +5278,7 @@
     updateBgmUI();
     updateGradDirUI();
     updateSecGradUI();
+    updateBgToneUI();
     updateInfoOverlayUI();
     updateAspectUI();
     updateSplitGuideUI();

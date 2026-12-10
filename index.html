@@ -430,6 +430,12 @@
     <div id="weather-status" class="status-box">天気を取得中…</div>
   </div>
 
+  <div id="grp-backdrop" class="group-title">背景の明るさ</div>
+  <div class="btn-group">
+    <button id="btn-bg-dark" class="theme-active">🌌 ダーク背景</button>
+    <button id="btn-bg-bright">☀️ 昼は明るい空</button>
+  </div>
+
   <div id="grp-shape" class="group-title">グラフィックの形状</div>
   <div class="btn-group">
     <button id="btn-shape-3tier" class="theme-active">🎄 3段もみの木</button>
@@ -471,7 +477,6 @@
 
   <div id="grp-display" class="group-title">ディスプレイ（デュアル縦モニター対応）</div>
   <div class="btn-group">
-    <button id="btn-bg-tone">🌌 背景: ダーク</button>
     <button id="btn-info-overlay" class="theme-active">🕒 時刻・日付・気温表示: ON</button>
     <button id="btn-aspect-mode" class="theme-active">📐 比率: 縦モニター×2 (2160×1920)</button>
     <button id="btn-split-guide">◫ 中央分割ガイド (1080|1080): OFF</button>
@@ -1464,36 +1469,33 @@
     let cutOut = null;
     let isConvexV = null;
     if (sharpCorners && borderW > 0) {
-      // もみの木など鋭角コーナーを持つ形状では、手前の辺が先端まで真っすぐ進み切ってから
-      // 次の辺が垂直カット（フル幅）で折り返すようにコーナー分割する
-      const seamInset = Math.min(0.8, borderW * 0.15);
+      // もみの木など鋭角コーナーを持つ形状では、手前の辺が自分の直線帯を保ったまま
+      // 端っこ（outerPts[next]）まで完全に行き切ってから、初めて次の辺が折り返すように分割する
+      const intersectLines = (p1, u1, p2, u2) => {
+        const denom = u1.x * u2.y - u1.y * u2.x;
+        if (Math.abs(denom) < 1e-6) return p1;
+        const t = ((p2.x - p1.x) * u2.y - (p2.y - p1.y) * u2.x) / denom;
+        return { x: p1.x + t * u1.x, y: p1.y + t * u1.y };
+      };
       cutIn = new Array(n);
       cutOut = new Array(n);
       isConvexV = new Array(n);
       for (let k = 0; k < n; k++) {
         const uIn = dirs[(k - 1 + n) % n];
         const uOut = dirs[k];
-        const nOut = norms[k];
         const cross = uIn.x * uOut.y - uIn.y * uOut.x;
         isConvexV[k] = cross > 0;
         if (k === 0) {
           cutIn[0] = seamInnerPts[0];
           cutOut[0] = outerPts[0];
         } else if (isConvexV[k]) {
-          cutIn[k] = {
-            x: innerPts[k].x - nOut.x * seamInset,
-            y: innerPts[k].y - nOut.y * seamInset,
-          };
-          cutOut[k] = {
-            x: innerPts[k].x + nOut.x * borderW,
-            y: innerPts[k].y + nOut.y * borderW,
-          };
+          // 手前の内辺ライン（seamInner）をそのまま真っすぐ伸ばして次の外辺と交差させる
+          cutIn[k] = seamInnerPts[k];
+          cutOut[k] = intersectLines(seamInnerPts[k], uIn, outerPts[k], uOut);
         } else {
+          // 凹角では外側の折れ点から手前方向へ真っすぐ伸ばして次の内辺と交差させる
           cutOut[k] = outerPts[k];
-          cutIn[k] = {
-            x: outerPts[k].x - nOut.x * (borderW + seamInset),
-            y: outerPts[k].y - nOut.y * (borderW + seamInset),
-          };
+          cutIn[k] = intersectLines(outerPts[k], uIn, seamInnerPts[k], uOut);
         }
       }
     }
@@ -1507,7 +1509,7 @@
         if (next === 0) {
           quad = [cutIn[i], cutOut[i], outerPts[0], seamInnerPts[0]];
         } else if (isConvexV[next]) {
-          quad = [cutIn[i], cutOut[i], outerPts[next], cutOut[next], cutIn[next], seamInnerPts[next]];
+          quad = [cutIn[i], cutOut[i], outerPts[next], cutOut[next], cutIn[next]];
         } else {
           quad = [cutIn[i], cutOut[i], cutOut[next], cutIn[next], seamInnerPts[next]];
         }
@@ -1951,17 +1953,17 @@
     { nx: 0.42, ny: 0.37, hNorm: 0.052, aspect: 2.32, speed: 0.0060, layer: 1, variant: 2 },
   ];
 
-  const RAIN_DROPS = Array.from({ length: 96 }, (_, i) => ({
+  const RAIN_DROPS = Array.from({ length: 132 }, (_, i) => ({
     nx: rng(),
     ny: rng(),
-    lenNorm: 0.024 + rng() * 0.022,
-    speed: 0.62 + rng() * 0.36,
-    alpha: 0.20 + rng() * 0.22,
-    isFront: (i % 7) === 0,
+    lenNorm: 0.030 + rng() * 0.028,
+    speed: 0.66 + rng() * 0.38,
+    alpha: 0.42 + rng() * 0.34,
+    isFront: (i % 6) === 0,
   }));
 
-  const RIPPLES = Array.from({ length: 6 }, (_, i) => ({
-    nx: 0.14 + (i / 5) * 0.72 + (rng() - 0.5) * 0.06,
+  const RIPPLES = Array.from({ length: 8 }, (_, i) => ({
+    nx: 0.12 + (i / 7) * 0.76 + (rng() - 0.5) * 0.05,
     offset: rng(),
     speed: 0.55 + rng() * 0.35,
   }));
@@ -2268,29 +2270,49 @@
         }
       }
       if (colors.nightGlow < 0.72) {
-        // もみの木と同じフラット・ミニマル表現の太陽（くっきりした高彩度ディスク＋静かなフラットリング）
+        // もみの木と同じフラット・ミニマル表現の太陽（コア＋2層の同心円＝計3円のすっきりした構成）
         const sunVis = Math.pow(Math.max(0, 1 - colors.nightGlow / 0.72), 0.75);
         const dayArc = Math.max(0, Math.min(1, (colors.hour24 - 5.5) / 13.0));
         const elevSin = Math.sin(dayArc * Math.PI);
-        const sunX = rx + rw * lerp(0.84, 0.80, elevSin);
+        const sunX = rx + rw * lerp(0.83, 0.79, elevSin);
         const sunY = ry + rh * lerp(0.245, 0.175, elevSin);
-        const sunR = minDim * (compact ? 0.050 : 0.064);
+        const sunR = minDim * (compact ? 0.054 : 0.070);
 
         const sunCoreHex = mixHex('#f27b43', '#f7c948', Math.pow(elevSin, 0.65));
+        const sunMidHex = mixHex('#f59656', '#fad86b', Math.pow(elevSin, 0.65));
         const sunHaloHex = bgTone === 'bright'
-          ? mixHex('#f6a66e', '#fde89b', elevSin)
+          ? mixHex('#f7ad74', '#fde89b', elevSin)
           : sunCoreHex;
-        const haloPulse = 1.42 + 0.03 * Math.sin(tSec * 0.55);
+
+        const w1 = 0.5 + 0.5 * Math.sin(tSec * 0.48);
+        const w2 = 0.5 + 0.5 * Math.sin(tSec * 0.48 - 1.05);
+
+        const r1 = sunR * (1.52 + 0.07 * w1);
+        const r2 = sunR * (2.26 + 0.13 * w2);
 
         targetCtx.save();
-        // 1. 外側のミニマルなフラットハロー円（ぼかしなしのクリーンなグラフィック表現）
-        targetCtx.globalAlpha = (bgTone === 'bright' ? 0.28 : 0.22) * sunVis;
-        targetCtx.fillStyle = sunHaloHex;
-        targetCtx.beginPath();
-        targetCtx.arc(sunX, sunY, sunR * haloPulse, 0, TAU);
-        targetCtx.fill();
 
-        // 2. くっきり発色するフラットな太陽コア
+        // 1. 外側＆中間の2層フラット同心円（ゆっくり呼吸し、縁のラインが上品に際立つ）
+        const discs = [
+          { r: r2, col: sunHaloHex, fillA: bgTone === 'bright' ? 0.15 : 0.12, rimA: bgTone === 'bright' ? 0.24 : 0.17 },
+          { r: r1, col: sunMidHex,  fillA: bgTone === 'bright' ? 0.30 : 0.25, rimA: bgTone === 'bright' ? 0.30 : 0.22 },
+        ];
+        targetCtx.lineWidth = compact ? 0.9 : 1.2;
+        for (let i = 0; i < discs.length; i++) {
+          targetCtx.fillStyle = discs[i].col;
+          targetCtx.globalAlpha = discs[i].fillA * sunVis;
+          targetCtx.beginPath();
+          targetCtx.arc(sunX, sunY, discs[i].r, 0, TAU);
+          targetCtx.fill();
+
+          if (!compact) {
+            targetCtx.strokeStyle = discs[i].col;
+            targetCtx.globalAlpha = discs[i].rimA * sunVis;
+            targetCtx.stroke();
+          }
+        }
+
+        // 2. くっきり発色するフラットな太陽コア（計3つの同心円）
         targetCtx.globalAlpha = 0.98 * sunVis;
         targetCtx.fillStyle = sunCoreHex;
         targetCtx.beginPath();
@@ -2320,15 +2342,16 @@
 
     if (weatherType === 'rain' || weatherType === 'thunder') {
       const slant = 0.21;
+      const rainRgb = (bgTone === 'bright' && sky.daylight > 0.1) ? '212, 235, 255' : '188, 220, 255';
       targetCtx.lineCap = 'round';
-      targetCtx.lineWidth = compact ? 0.9 : 1.25;
+      targetCtx.lineWidth = compact ? 1.15 : 1.75;
       for (let i = 0; i < RAIN_DROPS.length; i += step) {
         const rd = RAIN_DROPS[i];
         if (rd.isFront) continue;
         const px = rx + ((rd.nx + (tSec * rd.speed * slant * 0.6)) % 1) * rw;
         const py = ry + ((rd.ny + tSec * rd.speed) % 1.08 - 0.04) * rh;
         const len = rd.lenNorm * rh;
-        targetCtx.strokeStyle = `rgba(175, 210, 255, ${rd.alpha.toFixed(3)})`;
+        targetCtx.strokeStyle = `rgba(${rainRgb}, ${rd.alpha.toFixed(3)})`;
         targetCtx.beginPath();
         targetCtx.moveTo(px, py);
         targetCtx.lineTo(px - len * slant, py + len);
@@ -2340,12 +2363,12 @@
       for (let i = 0; i < RIPPLES.length; i += rippleStep) {
         const rp = RIPPLES[i];
         const p = (tSec * rp.speed + rp.offset) % 1;
-        const rrx = (0.015 + p * 0.055) * geo.u;
+        const rrx = (0.016 + p * 0.060) * geo.u;
         const rry = rrx * 0.26;
         const rpx = rx + rp.nx * rw;
-        const alpha = (1 - p) * 0.22;
-        targetCtx.strokeStyle = `rgba(175, 212, 255, ${alpha.toFixed(3)})`;
-        targetCtx.lineWidth = compact ? 0.8 : 1.1;
+        const alpha = (1 - p) * 0.38;
+        targetCtx.strokeStyle = `rgba(${rainRgb}, ${alpha.toFixed(3)})`;
+        targetCtx.lineWidth = compact ? 1.0 : 1.45;
         targetCtx.beginPath();
         targetCtx.ellipse(rpx, groundY, rrx, rry, 0, 0, TAU);
         targetCtx.stroke();
@@ -2427,16 +2450,16 @@
     if (weatherType === 'rain' || weatherType === 'thunder') {
       const slant = 0.21;
       targetCtx.lineCap = 'round';
-      targetCtx.lineWidth = compact ? 0.9 : 1.3;
+      targetCtx.lineWidth = compact ? 1.25 : 1.95;
       for (let i = 0; i < RAIN_DROPS.length; i += step) {
         const rd = RAIN_DROPS[i];
         if (!rd.isFront) continue;
         const px = rx + ((rd.nx + (tSec * rd.speed * slant * 0.6)) % 1) * rw;
         const py = ry + ((rd.ny + tSec * rd.speed) % 1.08 - 0.04) * rh;
         const inside = isPointNearTreeCone(px, py, geo);
-        const alpha = inside ? Math.min(0.12, rd.alpha * 0.4) : rd.alpha;
-        const len = rd.lenNorm * rh * 1.1;
-        targetCtx.strokeStyle = `rgba(195, 224, 255, ${alpha.toFixed(3)})`;
+        const alpha = inside ? Math.min(0.22, rd.alpha * 0.38) : Math.min(0.86, rd.alpha * 1.12);
+        const len = rd.lenNorm * rh * 1.12;
+        targetCtx.strokeStyle = `rgba(214, 236, 255, ${alpha.toFixed(3)})`;
         targetCtx.beginPath();
         targetCtx.moveTo(px, py);
         targetCtx.lineTo(px - len * slant, py + len);
@@ -3350,7 +3373,8 @@
   const mobileCloseBtn = document.getElementById('mobile-close-btn');
   const btnWakeLock    = document.getElementById('btn-wake-lock');
   const btnClockSize   = document.getElementById('btn-clock-size');
-  const btnBgTone      = document.getElementById('btn-bg-tone');
+  const btnBgDark      = document.getElementById('btn-bg-dark');
+  const btnBgBright    = document.getElementById('btn-bg-bright');
   const btnInfoOverlay = document.getElementById('btn-info-overlay');
   const btnAspectMode  = document.getElementById('btn-aspect-mode');
   const btnSplitGuide  = document.getElementById('btn-split-guide');
@@ -3440,26 +3464,40 @@
     });
   }
 
-  function updateBgToneUI() {
-    if (!btnBgTone) return;
-    const isBright = bgTone === 'bright';
-    if (uiLang === 'ja') {
-      btnBgTone.textContent = isBright ? '☀️ 背景: 明るい空' : '🌌 背景: ダーク';
-    } else {
-      btnBgTone.textContent = isBright ? '☀️ Backdrop: Bright Sky' : '🌌 Backdrop: Dark';
-    }
-    btnBgTone.classList.toggle('theme-active', isBright);
-  }
-
-  if (btnBgTone) {
-    btnBgTone.addEventListener('click', e => {
-      e.stopPropagation();
-      bgTone = bgTone === 'dark' ? 'bright' : 'dark';
+  function setBgTone(nextTone, save = true) {
+    if (nextTone !== 'dark' && nextTone !== 'bright') return;
+    bgTone = nextTone;
+    if (save) {
       try { localStorage.setItem('treeclock.bgTone', bgTone); } catch (_) {}
-      updateBgToneUI();
-    });
+    }
     updateBgToneUI();
   }
+
+  function updateBgToneUI() {
+    setElText('grp-backdrop', uiLang === 'ja' ? '背景の明るさ' : 'Backdrop');
+    if (btnBgDark) {
+      btnBgDark.textContent = uiLang === 'ja' ? '🌌 ダーク背景' : '🌌 Dark Backdrop';
+      btnBgDark.classList.toggle('theme-active', bgTone === 'dark');
+    }
+    if (btnBgBright) {
+      btnBgBright.textContent = uiLang === 'ja' ? '☀️ 昼は明るい空' : '☀️ Bright Daytime Sky';
+      btnBgBright.classList.toggle('theme-active', bgTone === 'bright');
+    }
+  }
+
+  if (btnBgDark) {
+    btnBgDark.addEventListener('click', e => {
+      e.stopPropagation();
+      setBgTone('dark', true);
+    });
+  }
+  if (btnBgBright) {
+    btnBgBright.addEventListener('click', e => {
+      e.stopPropagation();
+      setBgTone('bright', true);
+    });
+  }
+  updateBgToneUI();
 
   function updateInfoOverlayUI() {
     if (!btnInfoOverlay) return;

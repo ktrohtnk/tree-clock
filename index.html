@@ -479,6 +479,7 @@
   <div id="grp-display" class="group-title">ディスプレイ（デュアル縦モニター対応）</div>
   <div class="btn-group">
     <button id="btn-info-overlay" class="theme-active">🕒 時刻・日付・気温表示: ON</button>
+    <button id="btn-weather-display" class="theme-active">🌤️ 天気表示: 目立つ ✨</button>
     <button id="btn-aspect-mode" class="theme-active">📐 比率: 縦モニター×2 (2160×1920)</button>
     <button id="btn-split-guide">◫ 中央分割ガイド (1080|1080): OFF</button>
     <button id="btn-clock-size" class="theme-active">サイズ: どーんと大 (88%) ✨</button>
@@ -845,6 +846,7 @@
   let bgTone = 'dark';              // 'dark' | 'bright'
   let showSplitGuide = false;
   let showInfoOverlay = true;
+  let weatherDisplayMode = 'prominent'; // 'prominent' | 'minimal'
 
   try {
     const savedScale = localStorage.getItem('treeclock.scale');
@@ -857,6 +859,8 @@
     if (savedBgTone === 'dark' || savedBgTone === 'bright') bgTone = savedBgTone;
     const savedInfo = localStorage.getItem('treeclock.info');
     if (savedInfo === '0') showInfoOverlay = false;
+    const savedWeatherDisp = localStorage.getItem('treeclock.weatherDisplay');
+    if (savedWeatherDisp === 'prominent' || savedWeatherDisp === 'minimal') weatherDisplayMode = savedWeatherDisp;
   } catch (_) {}
 
   try {
@@ -3086,6 +3090,78 @@
     return lang === 'ja' ? formatDateJP(date) : formatDateEN(date);
   }
 
+  const WEATHER_BADGE_ACCENT = {
+    clear:   { hex: '#f7c948', border: 'rgba(247, 201, 72, 0.58)' },
+    cloudy:  { hex: '#cbdcf0', border: 'rgba(203, 220, 240, 0.45)' },
+    rain:    { hex: '#7cc4ff', border: 'rgba(124, 196, 255, 0.58)' },
+    snow:    { hex: '#e2f1ff', border: 'rgba(226, 241, 255, 0.60)' },
+    thunder: { hex: '#a5b4fc', border: 'rgba(165, 180, 252, 0.60)' },
+    fog:     { hex: '#cbd5e1', border: 'rgba(203, 213, 225, 0.45)' },
+  };
+
+  function drawFlatWeatherIcon(targetCtx, cx, cy, r, type) {
+    targetCtx.save();
+    if (type === 'clear') {
+      targetCtx.fillStyle = 'rgba(247, 201, 72, 0.28)';
+      targetCtx.beginPath();
+      targetCtx.arc(cx, cy, r * 1.12, 0, TAU);
+      targetCtx.fill();
+
+      targetCtx.fillStyle = '#f7c948';
+      targetCtx.beginPath();
+      targetCtx.arc(cx, cy, r * 0.72, 0, TAU);
+      targetCtx.fill();
+    } else if (type === 'fog') {
+      targetCtx.fillStyle = '#dbe7f3';
+      const barW = r * 1.65;
+      const barH = Math.max(2, r * 0.22);
+      for (let i = -1; i <= 1; i++) {
+        const bx = cx - barW * 0.5 + (i === 0 ? r * 0.14 : (i === 1 ? -r * 0.10 : 0));
+        const by = cy + i * r * 0.46 - barH * 0.5;
+        drawRoundedPill(targetCtx, bx, by, barW * (i === 0 ? 0.88 : 1.0), barH);
+      }
+    } else {
+      const cloudY = (type === 'cloudy') ? cy - r * 0.36 : cy - r * 0.52;
+      const cw = r * 1.72;
+      const ch = r * 0.88;
+      targetCtx.fillStyle = type === 'thunder' ? '#b8c7dc' : '#eef5fc';
+      drawFlatCloud(targetCtx, cx - cw * 0.5, cloudY, cw, ch, 0);
+
+      if (type === 'rain') {
+        targetCtx.strokeStyle = '#7cc4ff';
+        targetCtx.lineCap = 'round';
+        targetCtx.lineWidth = Math.max(1.5, r * 0.13);
+        for (let i = -1; i <= 1; i++) {
+          const rx0 = cx + i * r * 0.42;
+          const ry0 = cy + r * 0.42;
+          targetCtx.beginPath();
+          targetCtx.moveTo(rx0, ry0);
+          targetCtx.lineTo(rx0 - r * 0.14, ry0 + r * 0.42);
+          targetCtx.stroke();
+        }
+      } else if (type === 'snow') {
+        targetCtx.fillStyle = '#e8f4ff';
+        for (let i = -1; i <= 1; i++) {
+          targetCtx.beginPath();
+          targetCtx.arc(cx + i * r * 0.44, cy + r * 0.62 + (i === 0 ? r * 0.14 : 0), Math.max(1.5, r * 0.13), 0, TAU);
+          targetCtx.fill();
+        }
+      } else if (type === 'thunder') {
+        targetCtx.fillStyle = '#fbbf24';
+        targetCtx.beginPath();
+        targetCtx.moveTo(cx + r * 0.08, cy + r * 0.24);
+        targetCtx.lineTo(cx - r * 0.24, cy + r * 0.62);
+        targetCtx.lineTo(cx + r * 0.02, cy + r * 0.62);
+        targetCtx.lineTo(cx - r * 0.14, cy + r * 1.02);
+        targetCtx.lineTo(cx + r * 0.28, cy + r * 0.52);
+        targetCtx.lineTo(cx + r * 0.02, cy + r * 0.52);
+        targetCtx.closePath();
+        targetCtx.fill();
+      }
+    }
+    targetCtx.restore();
+  }
+
   function drawInfoOverlay(rect, date, targetCtx = ctx) {
     if (!showInfoOverlay) return;
     const { x: rx, y: ry, w: rw, h: rh } = rect;
@@ -3136,15 +3212,84 @@
     targetCtx.font = `500 ${subSize}px ${fontFamily}`;
     targetCtx.fillText(dateText, rx + padX, subY);
 
-    // 右上（右モニター側）：気温 ＆ 地点・天気
-    targetCtx.textAlign = 'right';
-    targetCtx.fillStyle = 'rgba(252, 254, 255, 0.96)';
-    targetCtx.font = `400 ${tempSize}px ${fontFamily}`;
-    targetCtx.fillText(tempText, rx + rw - padX, ry + padY + Math.round((timeSize - tempSize) * 0.25));
+    // 右上（右モニター側）：天気表示
+    if (weatherDisplayMode === 'prominent') {
+      const accent = WEATHER_BADGE_ACCENT[weatherState.activeType] || WEATHER_BADGE_ACCENT.clear;
+      const wLabelSize = Math.max(18, Math.round(rh * 0.036));
+      const wTempSize = Math.max(20, Math.round(rh * 0.042));
+      const wSubSize = Math.max(11, Math.round(rh * 0.018));
+      const iconR = Math.max(14, Math.round(rh * 0.023));
+      const cardPadX = Math.max(14, Math.round(rw * 0.018));
+      const cardPadY = Math.max(10, Math.round(rh * 0.013));
+      const gapIcon = Math.max(12, Math.round(rw * 0.014));
+      const gapMid = Math.max(10, Math.round(rw * 0.012));
 
-    targetCtx.fillStyle = 'rgba(242, 248, 255, 0.90)';
-    targetCtx.font = `500 ${subSize}px ${fontFamily}`;
-    targetCtx.fillText(subRight, rx + rw - padX, subY);
+      targetCtx.font = `700 ${wLabelSize}px ${fontFamily}`;
+      const labelW = targetCtx.measureText(wLabel).width;
+      targetCtx.font = `500 ${wTempSize}px ${fontFamily}`;
+      const tempW = targetCtx.measureText(tempText).width;
+      const subLineText = weatherState.mode === 'auto'
+        ? `${place} · ${displayLang === 'ja' ? 'リアルタイム天気' : 'Live Weather'}`
+        : `${place} · ${displayLang === 'ja' ? '天気プレビュー' : 'Weather Preview'}`;
+      targetCtx.font = `500 ${wSubSize}px ${fontFamily}`;
+      const subW = targetCtx.measureText(subLineText).width;
+
+      const textColW = Math.max(labelW + gapMid + tempW, subW);
+      const cardW = cardPadX * 2 + iconR * 2 + gapIcon + textColW;
+      const lineGap = Math.max(4, Math.round(rh * 0.006));
+      const topRowH = Math.max(wLabelSize, wTempSize);
+      const cardH = cardPadY * 2 + topRowH + lineGap + wSubSize;
+      const cardX = rx + rw - padX - cardW;
+      const cardY = ry + padY - Math.round(rh * 0.006);
+      const radius = Math.max(12, Math.round(rh * 0.018));
+
+      targetCtx.save();
+      targetCtx.shadowColor = 'rgba(4, 10, 24, 0.35)';
+      targetCtx.shadowBlur = Math.max(10, Math.round(rh * 0.016));
+      targetCtx.fillStyle = bgTone === 'bright' ? 'rgba(10, 24, 48, 0.46)' : 'rgba(14, 24, 46, 0.66)';
+      targetCtx.beginPath();
+      if (typeof targetCtx.roundRect === 'function') {
+        targetCtx.roundRect(cardX, cardY, cardW, cardH, radius);
+      } else {
+        targetCtx.rect(cardX, cardY, cardW, cardH);
+      }
+      targetCtx.fill();
+      targetCtx.shadowBlur = 0;
+      targetCtx.strokeStyle = accent.border;
+      targetCtx.lineWidth = Math.max(1.2, rh * 0.0018);
+      targetCtx.stroke();
+      targetCtx.restore();
+
+      const iconCx = cardX + cardPadX + iconR;
+      const iconCy = cardY + cardH * 0.5;
+      drawFlatWeatherIcon(targetCtx, iconCx, iconCy, iconR, weatherState.activeType);
+
+      const textLeftX = cardX + cardPadX + iconR * 2 + gapIcon;
+      const topRowY = cardY + cardPadY;
+      targetCtx.textAlign = 'left';
+      targetCtx.fillStyle = accent.hex;
+      targetCtx.font = `700 ${wLabelSize}px ${fontFamily}`;
+      targetCtx.fillText(wLabel, textLeftX, topRowY + Math.round((topRowH - wLabelSize) * 0.5));
+
+      targetCtx.textAlign = 'right';
+      targetCtx.fillStyle = 'rgba(252, 254, 255, 0.98)';
+      targetCtx.font = `500 ${wTempSize}px ${fontFamily}`;
+      targetCtx.fillText(tempText, cardX + cardW - cardPadX, topRowY + Math.round((topRowH - wTempSize) * 0.5));
+
+      targetCtx.textAlign = 'left';
+      targetCtx.fillStyle = 'rgba(226, 236, 252, 0.88)';
+      targetCtx.font = `500 ${wSubSize}px ${fontFamily}`;
+      targetCtx.fillText(subLineText, textLeftX, topRowY + topRowH + lineGap);
+    } else {
+      targetCtx.textAlign = 'right';
+      targetCtx.fillStyle = 'rgba(252, 254, 255, 0.96)';
+      targetCtx.font = `400 ${tempSize}px ${fontFamily}`;
+      targetCtx.fillText(tempText, rx + rw - padX, ry + padY + Math.round((timeSize - tempSize) * 0.25));
+
+      targetCtx.fillStyle = 'rgba(242, 248, 255, 0.90)';
+      targetCtx.font = `500 ${subSize}px ${fontFamily}`;
+      targetCtx.fillText(subRight, rx + rw - padX, subY);
+    }
 
     targetCtx.restore();
   }
@@ -3376,8 +3521,9 @@
   const btnClockSize   = document.getElementById('btn-clock-size');
   const btnBgDark      = document.getElementById('btn-bg-dark');
   const btnBgBright    = document.getElementById('btn-bg-bright');
-  const btnInfoOverlay = document.getElementById('btn-info-overlay');
-  const btnAspectMode  = document.getElementById('btn-aspect-mode');
+  const btnInfoOverlay    = document.getElementById('btn-info-overlay');
+  const btnWeatherDisplay = document.getElementById('btn-weather-display');
+  const btnAspectMode     = document.getElementById('btn-aspect-mode');
   const btnSplitGuide  = document.getElementById('btn-split-guide');
   const btnFullscreen  = document.getElementById('btn-fullscreen');
   const btnDisplayLang = document.getElementById('btn-display-lang');
@@ -3516,6 +3662,25 @@
       updateInfoOverlayUI();
     });
     updateInfoOverlayUI();
+  }
+
+  function updateWeatherDisplayUI() {
+    if (!btnWeatherDisplay) return;
+    const isBold = weatherDisplayMode === 'prominent';
+    btnWeatherDisplay.textContent = uiLang === 'ja'
+      ? (isBold ? '🌤️ 天気表示: 目立つ ✨' : '🌤️ 天気表示: シンプル')
+      : (isBold ? '🌤️ Weather Badge: Bold ✨' : '🌤️ Weather Badge: Minimal');
+    btnWeatherDisplay.classList.toggle('theme-active', isBold);
+  }
+
+  if (btnWeatherDisplay) {
+    btnWeatherDisplay.addEventListener('click', e => {
+      e.stopPropagation();
+      weatherDisplayMode = weatherDisplayMode === 'prominent' ? 'minimal' : 'prominent';
+      try { localStorage.setItem('treeclock.weatherDisplay', weatherDisplayMode); } catch (_) {}
+      updateWeatherDisplayUI();
+    });
+    updateWeatherDisplayUI();
   }
 
   function updateAspectUI() {
@@ -5758,6 +5923,7 @@
     updateSecGradUI();
     updateBgToneUI();
     updateInfoOverlayUI();
+    updateWeatherDisplayUI();
     updateAspectUI();
     updateSplitGuideUI();
     updateClockSizeButton();
